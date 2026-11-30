@@ -29,7 +29,8 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: '/finora/index.html', globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      // o perfil do iPhone precisa vir da rede (não pode ser trocado pela página do app)
+      workbox: { navigateFallback: '/finora/index.html', navigateFallbackDenylist: [/\.mobileconfig$/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
     }),
   ],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },

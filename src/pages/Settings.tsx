@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import { translate } from '@/pages/Login'
+import { InstallIOS, isStandalone } from '@/components/InstallIOS'
 import { useTheme } from '@/lib/theme'
 import { DEFAULT_NOTIFY } from '@/lib/defaults'
 import { KIND_LABEL, type CatKind, type NotifyPrefs } from '@/lib/types'
@@ -84,6 +85,11 @@ export function Settings() {
             <div className="flex justify-end"><Button type="submit">Salvar</Button></div>
           </form>
         </Panel>
+        {!isStandalone() && (
+          <Panel title="Instalar no iPhone ou iPad">
+            <InstallIOS bare />
+          </Panel>
+        )}
         <Panel title="Aparência">
           <Field label="Tema"><Seg value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }, { value: 'system', label: 'Automático' }]} /></Field>
           <p className="mt-4 text-sm text-muted-foreground">Para esconder os valores, toque no ícone de olho no topo. A escolha fica salva neste aparelho.</p>

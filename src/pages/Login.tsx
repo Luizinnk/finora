@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, Seg } from '@/components/bits'
 import { Mark } from '@/components/Logo'
+import { InstallIOS, isIOS, isStandalone } from '@/components/InstallIOS'
 
 export const translate = (m: string) =>
   /invalid login/i.test(m) ? 'E-mail ou senha incorretos.'
@@ -116,6 +117,7 @@ export function Login() {
           </form>
         </div>
         <Button variant="outline" size="lg" className="mt-4 w-full" onClick={enterDemo}><Sparkles /> Explorar com dados de demonstração</Button>
+        {isIOS() && !isStandalone() && <InstallIOS className="mt-4" />}
         <p className="mt-6 flex items-start gap-2 text-xs text-muted-foreground">
           <Lock className="mt-0.5 size-3.5 shrink-0" />
           Seus dados ficam protegidos e isolados por usuário. O FINORA nunca pede a senha do seu banco.
@@ -127,7 +129,7 @@ export function Login() {
 
 /** Tela aberta pelo link "Esqueci minha senha": define a nova senha. */
 export function NewPassword() {
-  const { endRecovery } = useStore()
+  const { endRecovery, signOut } = useStore()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
@@ -152,6 +154,7 @@ export function NewPassword() {
           <Field label="Repita a nova senha"><Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></Field>
           {msg && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-negative">{msg}</p>}
           <Button type="submit" size="lg" disabled={busy}>Salvar nova senha</Button>
+          <button type="button" onClick={() => { endRecovery(); signOut() }} className="text-sm text-muted-foreground underline-offset-2 hover:underline">Voltar ao login</button>
         </form>
       </div>
     </div>

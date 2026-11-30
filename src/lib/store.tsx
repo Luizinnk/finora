@@ -44,7 +44,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<DataSet | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
-  const [recovering, setRecovering] = useState(false)
+  // fica guardado na aba: se o app recarregar (versão nova), a tela de nova senha continua
+  const RECOVER_KEY = 'finora:recuperando'
+  const [recovering, setRecoveringState] = useState(() => sessionStorage.getItem(RECOVER_KEY) === '1')
+  const setRecovering = (v: boolean) => { if (v) sessionStorage.setItem(RECOVER_KEY, '1'); else sessionStorage.removeItem(RECOVER_KEY); setRecoveringState(v) }
   const repoRef = useRef<Repo | null>(null)
   const dataRef = useRef<DataSet | null>(null)
   dataRef.current = data
@@ -84,7 +87,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setEmail(s.session.user.email ?? null)
         await loadWith(new SupabaseRepo(s.session.user.id))
       }
-      else setStatus('signed-out')
+      else { setRecovering(false); setStatus('signed-out') }
     }
     boot()
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -94,7 +97,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setEmail(session.user.email ?? null)
         loadWith(new SupabaseRepo(session.user.id))
       }
-      if (event === 'SIGNED_OUT') { repoRef.current = null; setData(null); setMode(null); setStatus('signed-out') }
+      if (event === 'SIGNED_OUT') { setRecovering(false); repoRef.current = null; setData(null); setMode(null); setStatus('signed-out') }
     })
     return () => { alive = false; sub.subscription.unsubscribe() }
   }, [loadWith])

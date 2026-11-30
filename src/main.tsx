@@ -6,6 +6,10 @@ import { ThemeProvider } from '@/lib/theme'
 import { StoreProvider } from '@/lib/store'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { registerSW } from 'virtual:pwa-register'
+
+// quando sai uma versão nova, o app recarrega sozinho (no iPhone ficava preso na versão antiga)
+registerSW({ immediate: true })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
