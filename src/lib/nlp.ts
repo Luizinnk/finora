@@ -75,6 +75,13 @@ export function parseNatural(text: string, data: DataSet, t = todayFn()): Parsed
     const v = parseMoney(tk)
     if (!Number.isNaN(v) && v > 0) { r.amount = Math.round((k ? v * 1000 : v) * 100) / 100; used[amountIdx] = true }
     if (amountIdx > 0 && tokens[amountIdx - 1] === 'R$') used[amountIdx - 1] = true
+    // "10 parcelas de 200" / "10x de 200": o valor dito é o de cada parcela → total = parcelas × valor
+    const j = amountIdx - (tokens[amountIdx - 1] === 'R$' ? 1 : 0)
+    if (r.amount && r.installments > 1 && w[j - 1] === 'de' && (/^(vezes|parcelas|parcela|x|prestacoes)$/.test(w[j - 2] ?? '') || /^\d{1,3}x$/.test(w[j - 2] ?? ''))) {
+      r.amount = Math.round(r.amount * r.installments * 100) / 100
+      used[j - 1] = true
+      r.understood.push(`${r.installments} parcelas de ${r.amount / r.installments}`)
+    }
   }
   if (dayOfMonth) {
     const { y, m, d } = parts(t)

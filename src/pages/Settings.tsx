@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { catIndex, catLabel } from '@/lib/finance'
+import { containsPattern, containsTerm, isContainsRule, parseRuleSentence } from '@/lib/categorize'
 import { Download, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
@@ -9,7 +12,7 @@ import { disablePush, enablePush, pushActive, pushSupported, testPush } from '@/
 import { useTheme } from '@/lib/theme'
 import { DEFAULT_NOTIFY } from '@/lib/defaults'
 import { KIND_LABEL, type CatKind, type NotifyPrefs } from '@/lib/types'
-import { parseMoney, today } from '@/lib/format'
+import { norm, parseMoney, today } from '@/lib/format'
 import { Field, NSelect, PageHeader, Panel, Seg } from '@/components/bits'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -112,8 +115,10 @@ export function Settings() {
             <Button size="sm" type="submit"><Plus /></Button>
           </form>
         </Panel>
-        <Panel title="Integrações">
+        <RulesPanel />
+        <Panel title="Integrações" action={<Link to="/automacoes" className="text-xs text-primary hover:underline">Registro automático e bancos</Link>}>
           <ul className="grid gap-3 text-sm">
+            <li><b>Registro automático</b> — <span className="text-muted-foreground">Atalho do iPhone (compras com Apple Pay) disponível; app Android complementar em preparação. Veja em <Link to="/automacoes" className="text-primary hover:underline">Registro automático e bancos</Link>.</span></li>
             <li><b>Open Finance (sincronização com bancos)</b> — <span className="text-muted-foreground">não ativo. Exige contratar um provedor autorizado (ex.: Pluggy, Belvo) e configurar as credenciais no servidor. Enquanto isso, importe extratos CSV/OFX.</span></li>
             <li><b>IA generativa</b> — <span className="text-muted-foreground">não ativa. O assistente usa um motor próprio com os seus dados. Para respostas livres, é preciso uma chave de API guardada no servidor (nunca no app).</span></li>
             <li><b>Leitura de comprovantes por foto</b> — <span className="text-muted-foreground">não ativa: depende da mesma IA no servidor.</span></li>
@@ -174,5 +179,52 @@ function PushControls({ demo, onEnabled }: { demo: boolean; onEnabled: () => voi
       {active && <p className="mt-2 text-sm font-medium text-positive">Lembretes ativos neste aparelho ✓</p>}
       {info}
     </>
+  )
+}
+
+/** Regras automáticas: "Sempre que eu comprar no iFood, colocar na categoria Alimentação". */
+function RulesPanel() {
+  const { data, repo, reload, updateManyTx, remove } = useData()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const idx = catIndex(data.categories)
+  const rules = data.rules.filter((r) => isContainsRule(r.pattern)).sort((a, b) => containsTerm(a.pattern).localeCompare(containsTerm(b.pattern)))
+  const learned = data.rules.filter((r) => !isContainsRule(r.pattern)).length
+  const parsed = text.trim() ? parseRuleSentence(text, data.categories) : null
+  const save = async () => {
+    if (!parsed) return toast.error('Escreva assim: “Sempre que eu comprar no iFood, colocar na categoria Alimentação”.')
+    if (!parsed.categoryId) return toast.error(`Não achei a categoria “${parsed.categoryName}”. Confira o nome em Categorias.`)
+    setBusy(true)
+    try {
+      await repo!.upsertRule(containsPattern(parsed.term), parsed.categoryId, 5)
+      await reload()
+      const term = norm(parsed.term)
+      const inside = (c: string | null) => c === parsed.categoryId || (!!c && idx.byId.get(c)?.parent_id === parsed.categoryId) // já está nela (ou numa subcategoria dela)
+      const similar = data.transactions.filter((x) => (x.type === 'despesa' || x.type === 'receita') && !inside(x.category_id) && ` ${norm(x.description)} `.includes(` ${term} `))
+      toast.success(`Regra criada: “${parsed.term}” → ${catLabel(parsed.categoryId, idx)}.`, similar.length ? {
+        duration: 9000, action: { label: `Aplicar às ${similar.length} anteriores`, onClick: () => updateManyTx(similar.map((x) => x.id), { category_id: parsed.categoryId!, needs_review: false }).then(() => toast.success('Atualizadas.')).catch(fail) },
+      } : undefined)
+      setText('')
+    } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Regras automáticas">
+      <p className="mb-2 text-sm text-muted-foreground">Escreva do seu jeito. As próximas movimentações já entram na categoria certa.</p>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Sempre que eu comprar no iFood, colocar na categoria Alimentação" />
+        <Button type="submit" disabled={busy}>Criar</Button>
+      </form>
+      {parsed && <p className="mt-1.5 text-xs text-muted-foreground">Entendi: quando a descrição tiver “{parsed.term}” → {parsed.categoryId ? catLabel(parsed.categoryId, idx) : <span className="text-negative">categoria “{parsed.categoryName}” não encontrada</span>}</p>}
+      <ul className="mt-3 grid max-h-60 gap-1 overflow-y-auto text-sm">
+        {rules.map((r) => (
+          <li key={r.id} className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-1.5">
+            <span className="flex-1">Sempre que tiver <b>“{containsTerm(r.pattern)}”</b> → {catLabel(r.category_id, idx)}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Apagar regra" onClick={() => remove('category_rules', [r.id]).catch(fail)}><Trash2 /></Button>
+          </li>
+        ))}
+      </ul>
+      {!rules.length && <p className="mt-2 text-xs text-muted-foreground">Nenhuma regra ainda. Ao trocar a categoria de uma movimentação, eu também ofereço criar uma.</p>}
+      {learned > 0 && <p className="mt-2 text-xs text-muted-foreground">Além disso, aprendi {learned} {learned === 1 ? 'padrão' : 'padrões'} com as suas correções.</p>}
+    </Panel>
   )
 }

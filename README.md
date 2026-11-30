@@ -5,44 +5,39 @@ Funciona no computador e no celular (PWA instalável), com login, banco de dados
 
 **Publicado em:** https://luizinnk.github.io/finora/
 
-## Funcionalidades (Fase 1)
+## Como o FINORA é organizado
 
-- **Visão geral:**
-  - saldo disponível, receitas e despesas do mês (com comparação ao mês anterior);
-  - patrimônio líquido, total investido, faturas pendentes, dinheiro comprometido e projeção até o fim do mês;
-  - saúde financeira, resumo inteligente e próximos vencimentos;
-  - gráficos de categorias, patrimônio e receitas × despesas.
-- **Ocultar valores** com um toque (ícone de olho).
-- **Movimentações:**
-  - cadastro, edição e exclusão, com categoria/subcategoria, conta ou cartão, forma de pagamento, situação, parcelas e recorrência;
-  - busca e filtros avançados;
-  - detecção de possíveis duplicadas.
-- **Lançamento em linguagem natural:** "Gastei R$ 35 no Uber hoje", "Comprei um notebook de R$ 3.000 em 10 parcelas". Sempre com confirmação.
-- **Categorização automática** que aprende com as suas correções.
-- **Importação** de extratos CSV e OFX, faturas de cartão em CSV e backup do tabgasto, com prévia e detecção de duplicadas.
-- **Contas e carteiras:** pessoais e profissionais. Transferências entre contas próprias não contam como receita nem despesa.
-- **Cartões:**
-  - limite, fatura atual, próximas faturas, parcelas e histórico;
-  - pagamento de fatura sem contar a despesa duas vezes;
-  - simulador de compra parcelada.
-- **Quanto posso gastar:** valor por dia, semana e mês. Considera saldo, contas, faturas, metas, reserva e margem de segurança, separando receitas confirmadas de previstas.
-- **Orçamentos:** limite por categoria, 50/30/20 ou percentuais próprios, planejado × realizado, sugestões automáticas e alerta em 80%.
-- **Metas:** com reserva virtual de dinheiro e contribuição mensal sugerida.
-- **Gastos programados:** despesas futuras de uma vez só (ex.: presente do afilhado no Natal, IPVA, viagem), com atalhos de datas comemorativas, quanto guardar por mês e lembrete 7 dias antes, na véspera e no dia.
-- **Assinaturas e recorrentes:** detecção automática, reajustes e simulação de cancelamento. O FINORA nunca cancela nada sozinho.
-- **Investimentos:** distribuição, aportes e simulador de juros compostos (projeção, não resultado real).
-- **Calendário financeiro** e **relatórios** semanais, mensais e anuais (PDF, Excel e CSV).
-- **Lembretes no aparelho, mesmo com o app fechado** (push), todo dia às 9h de Brasília:
-  - contas e faturas: 3 dias antes, na véspera, no dia e quando atrasam;
-  - orçamento em 80% ou estourado, assinatura mais cara, saldo projetado negativo, meta quase atingida e relatório do mês;
-  - cada tipo pode ser ligado ou desligado em Configurações › Notificações. No iPhone, exige o FINORA instalado na tela de início (iOS 16.4+).
-- **Instalação no iPhone** por perfil (`public/FINORA.mobileconfig`, gerado com `npm run perfil`) ou por Compartilhar › Adicionar à Tela de Início.
-- **Assistente:** responde com os seus dados reais e mostra as premissas, sem inventar. Exemplos:
-  - "Quanto posso gastar hoje?"
-  - "Posso comprar um celular de R$ 2.000?"
-  - "Como economizar R$ 500 por mês?"
-- **Configuração inicial guiada** e **modo demonstração** separado dos dados reais.
-- **LGPD:** exportar todos os dados, apagar tudo e excluir a conta.
+Seis áreas, com linguagem simples e um botão fixo **Adicionar movimentação** (texto, voz ou formulário):
+
+1. **Início** — responde na hora: quanto dinheiro eu tenho, quanto entrou e saiu no mês, quanto falta pagar, quanto posso gastar e quanto consegui guardar. Mostra “O que preciso saber hoje?”, as contas, um gráfico discreto, as últimas movimentações e os próximos pagamentos. Botão de ocultar valores no topo.
+2. **Meu extrato** — tabela inteligente (no celular vira lista):
+   - colunas à escolha (data, horário, tipo, categoria, subcategoria, banco, forma de pagamento, valor, parcelamento, vencimento, situação, origem, observações, comprovante);
+   - pesquisa, filtros (período, banco, categoria, forma, situação, origem, valores, entradas/saídas, para revisar, repetidas), ordenação por coluna e agrupamento (dia, semana, mês, categoria);
+   - edição direto na tabela, seleção múltipla com troca de categoria em massa, exportação (Excel, CSV, PDF) e resumo do filtro;
+   - histórico de alterações de cada movimentação, comprovante anexado e “Excluídas” para desfazer exclusões (30 dias).
+3. **Minhas contas** — bancos, carteiras, dinheiro e cartões (limite, fatura atual, próximas, parcelas, comprometido). Inclui **Registro automático e bancos** com o status de cada automação.
+4. **Planejamento** — quanto posso gastar, contas a pagar e receber (preciso pagar, tenho para receber, já paguei, já recebi, está atrasado, calendário, contas que se repetem), gastos programados, metas, orçamentos, **dívidas**, assinaturas e investimentos.
+5. **Relatórios** — entrou e saiu, resultado, maiores gastos, gastos por categoria (toque para ver as movimentações), contas futuras, tudo o que você tem, saúde financeira e oportunidades de economia.
+6. **Configurações** — perfil, tema, notificações (lembretes com o app fechado), categorias, **regras automáticas** em linguagem simples, integrações e privacidade (LGPD).
+
+Também: **Precisa da sua atenção** (só exceções: sem categoria, possíveis repetidas, contas pagas a conciliar, transferências entre suas contas, gastos fora do padrão, atrasos, registros automáticos para revisar) e o **assistente** em todas as telas.
+
+## Registro automático e conciliação
+
+- **iPhone:** um Atalho (automação “Transação” da Carteira) envia cada compra com Apple Pay para o FINORA.
+- **Android:** app complementar ainda **não construído**; servidor, leitor de notificações e requisitos estão prontos em [docs/registro-automatico.md](docs/registro-automatico.md).
+- Endereço `registro-automatico` (Supabase): código por aparelho (só o hash fica guardado), pausa/remoção, limite diário, fila offline sem duplicar (chave por evento), texto da notificação descartado.
+- Compras recusadas, agendamentos e pendências não contam. Códigos e senhas são descartados.
+- **Conciliação:** a mesma movimentação vinda de fontes diferentes conta uma vez só. Ao importar o extrato, o que já veio por notificação ou foi anotado é **confirmado**, não duplicado. Pagamentos que batem com contas a pagar são sugeridos para conciliar.
+- A captura automática pode não pegar tudo: confira com o extrato do banco.
+
+## Testes
+
+```bash
+npm test
+```
+
+Cobrem saldos, transferências (não são gasto nem ganho), pagamento de fatura (sem contar duas vezes), parcelamentos, estornos, duplicadas, conciliação entre fontes, leitor de notificações (recusadas, agendadas, códigos), sincronização sem duplicar, regras automáticas, central de revisão, dívidas e o assistente.
 
 ## O que ainda não está ativo
 
@@ -54,7 +49,8 @@ Esses itens dependem de contratação ou configuração externa, e nada é simul
 | IA generativa (respostas livres, leitura de comprovantes) | Chave de API guardada em um segredo do Supabase (Edge Function) |
 | Relatórios por e-mail | Um provedor de e-mail próprio (SMTP) |
 | Cotações de investimentos | Fonte de dados confiável integrada |
-| Dívidas e financiamentos | Próxima etapa (tabela e telas próprias) |
+| App Android complementar (notificações) | Construir e validar banco a banco: ver docs/registro-automatico.md |
+| Leitura de e-mails de confirmação do banco | Autorização de acesso ao e-mail (Gmail/Outlook) e processamento no servidor; ainda não implementado |
 
 ## Tecnologia
 

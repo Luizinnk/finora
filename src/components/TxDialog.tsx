@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Check, Pencil, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
+import { ArrowLeftRight, Check, Mic, Pencil, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { cardLabel } from '@/lib/txlabels'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -37,7 +39,7 @@ function useSources() {
   const { data } = useStore()
   return useMemo(() => [
     ...(data?.accounts ?? []).filter((a) => !a.archived).map((a) => ({ value: `a:${a.id}`, label: a.name })),
-    ...(data?.cards ?? []).filter((c) => !c.archived).map((c) => ({ value: `c:${c.id}`, label: `Cartão · ${c.name}` })),
+    ...(data?.cards ?? []).filter((c) => !c.archived).map((c) => ({ value: `c:${c.id}`, label: cardLabel(c.name) })),
   ], [data])
 }
 
@@ -61,6 +63,8 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
   const sources = useSources()
   const editing = preset?.id ? data?.transactions.find((x) => x.id === preset.id) ?? null : null
   const [type, setType] = useState<TxType>('despesa')
+  const [refund, setRefund] = useState(false) // estorno = dinheiro de volta (entrada, inclusive no cartão)
+  const [time, setTime] = useState('')
   const [amount, setAmount] = useState('')
   const [desc, setDesc] = useState('')
   const [date, setDate] = useState(today())
@@ -81,6 +85,8 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
     const x: Partial<Tx> & TxPreset = editing ?? preset
     const t = (x.type === 'pagamento_fatura' ? 'despesa' : x.type) ?? 'despesa'
     setType(t as TxType)
+    setRefund(!!(x.type === 'receita' && x.card_id))
+    setTime(x.time ? x.time.slice(0, 5) : '')
     setAmount(x.amount ? String(x.amount).replace('.', ',') : '')
     setDesc(x.description ?? '')
     setDate(x.date ?? today())
@@ -125,7 +131,7 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
           account_id: isCard ? null : sourceId || null, card_id: card ? card.id : editing.type === 'pagamento_fatura' ? editing.card_id : null,
           to_account_id: type === 'transferencia' ? toAcc : null,
           invoice_month: card ? (editing.card_id === card.id && editing.invoice_month ? editing.invoice_month : invoiceMonthFor(card, date)) : editing.invoice_month,
-          payment_method: card ? 'credito' : method, status: card ? 'pago' : status, notes: notes.trim() || null,
+          payment_method: card ? 'credito' : method, status: card ? 'pago' : status, notes: notes.trim() || null, time: time ? `${time}:00` : null,
         })
         toast.success('Movimentação atualizada.')
       } else {
@@ -134,6 +140,7 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
           account_id: isCard ? null : sourceId || null, to_account_id: type === 'transferencia' ? toAcc : null,
           card_id: isCard ? sourceId : null, payment_method: isCard ? 'credito' : type === 'transferencia' ? 'transferencia' : method,
           status: isCard ? 'pago' : status, installments: type === 'despesa' ? nInst : 1, recurrence: type === 'transferencia' || nInst > 1 ? 'nenhuma' : rec, notes: notes.trim() || null,
+          time: time ? `${time}:00` : null,
         })
         const ids = created.map((c) => c.id)
         toast.success(created.length > 1 ? `${created.length} lançamentos criados.` : 'Movimentação registrada.', {
@@ -148,32 +155,39 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
     <Dialog open={!!preset} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{editing ? 'Editar movimentação' : 'Nova movimentação'}</DialogTitle>
+          <DialogTitle>{editing ? 'Editar movimentação' : 'Adicionar movimentação'}</DialogTitle>
           {editing?.installment_total && <DialogDescription>Parcela {editing.installment_no}/{editing.installment_total}: as outras parcelas não mudam.</DialogDescription>}
           {editing?.recurrence !== 'nenhuma' && editing && <DialogDescription>Recorrente: esta alteração vale só para esta ocorrência.</DialogDescription>}
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
           {(!editing || editing.type !== 'pagamento_fatura') && (
-            <Seg value={type} onChange={(v) => { setType(v); setCat(''); setCatAuto(false) }} className="w-full [&>button]:flex-1"
-              options={[{ value: 'despesa', label: 'Despesa' }, { value: 'receita', label: 'Receita' }, { value: 'transferencia', label: 'Transferência' }]} />
+            <Seg value={refund ? 'estorno' : type} onChange={(v) => {
+              const isRefund = v === 'estorno'
+              setRefund(isRefund); setType(isRefund ? 'receita' : (v as TxType)); setCatAuto(false)
+              if (!isRefund && v !== 'despesa' && source.startsWith('c:')) { const a = data.accounts.find((x) => !x.archived && x.kind !== 'investimento'); setSource(a ? `a:${a.id}` : '') }
+              if (isRefund) { const r = data.categories.find((c) => !c.parent_id && c.name === 'Reembolsos'); setCat(r?.id ?? '') } else setCat('')
+            }} className="w-full [&>button]:flex-1"
+              options={[{ value: 'despesa', label: 'Saída' }, { value: 'receita', label: 'Entrada' }, { value: 'transferencia', label: 'Transferência' }, { value: 'estorno', label: 'Estorno' }]} />
           )}
-          <div className="grid grid-cols-2 gap-3">
+          {refund && <p className="-mt-2 text-xs text-muted-foreground">Estorno é dinheiro de volta de uma compra. Se foi no cartão, escolha o cartão: abate a fatura e não conta como dinheiro que entrou.</p>}
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-3">
             <Field label="Valor (R$)">
               <Input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" className="tnum text-lg font-semibold" />
             </Field>
             <Field label="Data"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+            <Field label="Horário"><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-24" aria-label="Horário (opcional)" /></Field>
           </div>
-          <Field label="Descrição"><Input value={desc} onChange={(e) => onDesc(e.target.value)} placeholder={type === 'receita' ? 'Ex.: Salário' : 'Ex.: Mercado, Uber, Netflix'} maxLength={140} /></Field>
+          <Field label="Descrição"><Input value={desc} onChange={(e) => onDesc(e.target.value)} placeholder={refund ? 'Ex.: Estorno da loja X' : type === 'receita' ? 'Ex.: Salário' : 'Ex.: Mercado, Uber, Netflix'} maxLength={140} /></Field>
           {type !== 'transferencia' && (
             <Field label="Categoria" hint={catAuto ? <span className="inline-flex items-center gap-1 text-primary"><Sparkles className="size-3" /> Sugerida automaticamente — confira.</span> : undefined}>
               <CategorySelect value={cat} onChange={(v) => { setCat(v); setCatAuto(false) }} type={type} />
             </Field>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label={type === 'transferencia' ? 'De' : type === 'receita' ? 'Recebido em' : 'Pago com'}>
+            <Field label={type === 'transferencia' ? 'De' : refund ? 'Voltou para' : type === 'receita' ? 'Recebido em' : 'Pago com'}>
               <NSelect value={source} onChange={(e) => setSource(e.target.value)}>
                 {!sources.length && <option value="">Cadastre uma conta</option>}
-                {sources.filter((s) => type === 'despesa' || s.value.startsWith('a:')).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                {sources.filter((s) => type === 'despesa' || refund || s.value.startsWith('a:')).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </NSelect>
             </Field>
             {type === 'transferencia' ? (
@@ -196,7 +210,7 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
           {type !== 'transferencia' && !isCard && (
             <Field label="Situação">
               <Seg value={status} onChange={setStatus} className="w-full [&>button]:flex-1"
-                options={[{ value: 'pago', label: type === 'receita' ? 'Recebido' : 'Pago' }, { value: 'pendente', label: type === 'receita' ? 'A receber' : 'A pagar' }, { value: 'previsto', label: 'Previsto' }]} />
+                options={[{ value: 'pago', label: type === 'receita' ? 'Recebido' : 'Pago' }, { value: 'pendente', label: type === 'receita' ? 'Para receber' : 'Para pagar' }, { value: 'previsto', label: 'Previsto' }]} />
             </Field>
           )}
           {!editing && type !== 'transferencia' && (
@@ -231,13 +245,30 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
   )
 }
 
-const EXAMPLES = ['Gastei R$ 35 no Uber hoje', 'Recebi R$ 2.500 de salário', 'Comprei um notebook de R$ 3.000 em 10 parcelas', 'Mercado 230 ontem no débito']
+const EXAMPLES = ['Gastei 30 reais no mercado', 'Recebi 800 reais de um cliente', 'Comprei uma televisão em 10 parcelas de 200 reais', 'Uber 25 ontem']
+
+// Reconhecimento de voz do navegador (Safari/Chrome). Só liga quando você toca no microfone.
+type SR = { lang: string; interimResults: boolean; maxAlternatives: number; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
+const SpeechRec = (globalThis as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
+  ?? (globalThis as unknown as { webkitSpeechRecognition?: new () => SR }).webkitSpeechRecognition
 
 function QuickDialog({ open, onClose, onEdit }: { open: boolean; onClose: () => void; onEdit: (p: TxPreset) => void }) {
   const { data, addTx, removeTx } = useStore()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) setText('') }, [open])
+  const [listening, setListening] = useState(false)
+  const [byVoice, setByVoice] = useState(false)
+  useEffect(() => { if (open) { setText(''); setByVoice(false) } }, [open])
+  const listen = () => {
+    if (!SpeechRec) return toast.error('Este navegador não reconhece voz. Use o teclado (no iPhone, o microfone do teclado também funciona).')
+    const r = new SpeechRec()
+    r.lang = 'pt-BR'; r.interimResults = false; r.maxAlternatives = 1
+    r.onresult = (e) => { const said = e.results[0]?.[0]?.transcript ?? ''; if (said) { setText(said); setByVoice(true) } }
+    r.onerror = (e) => { if (e.error === 'not-allowed') toast.error('Permita o uso do microfone para registrar por voz.') }
+    r.onend = () => setListening(false)
+    setListening(true)
+    try { r.start() } catch { setListening(false) }
+  }
   const parsed: Parsed | null = useMemo(() => (data && text.trim() ? parseNatural(text, data) : null), [text, data])
   if (!data) return null
   const idx = catIndex(data.categories)
@@ -252,25 +283,29 @@ function QuickDialog({ open, onClose, onEdit }: { open: boolean; onClose: () => 
       const created = await addTx({
         type: parsed.type, description: parsed.description, amount: parsed.amount, date: parsed.date, category_id: parsed.categoryId,
         account_id: parsed.accountId, card_id: parsed.cardId, payment_method: parsed.cardId ? 'credito' : parsed.paymentMethod ?? 'pix',
-        status: parsed.status, installments: parsed.installments, recurrence: 'nenhuma',
+        status: parsed.status, installments: parsed.installments, recurrence: 'nenhuma', source: byVoice ? 'voz' : 'texto',
       })
       const ids = created.map((c) => c.id)
-      toast.success(`${parsed.type === 'receita' ? 'Receita' : 'Despesa'} de ${brl(parsed.amount)} registrada.`, { action: { label: 'Desfazer', onClick: () => removeTx(ids).catch(fail) } })
+      toast.success(`${parsed.type === 'receita' ? 'Entrada' : 'Saída'} de ${brl(parsed.amount)} registrada.`, { action: { label: 'Desfazer', onClick: () => removeTx(ids).catch(fail) } })
       setText('')
       onClose()
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
-  const where = parsed?.cardId ? `Cartão · ${data.cards.find((c) => c.id === parsed.cardId)?.name}` : data.accounts.find((a) => a.id === parsed?.accountId)?.name ?? 'Sem conta'
+  const where = parsed?.cardId ? cardLabel(data.cards.find((c) => c.id === parsed.cardId)?.name) : data.accounts.find((a) => a.id === parsed?.accountId)?.name ?? 'Sem conta'
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Registrar rapidamente</DialogTitle>
-          <DialogDescription>Escreva do seu jeito. Eu mostro o que entendi antes de salvar.</DialogDescription>
+          <DialogTitle>Adicionar movimentação</DialogTitle>
+          <DialogDescription>Escreva ou fale do seu jeito. Eu mostro o que entendi antes de salvar.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => { e.preventDefault(); confirm() }} className="grid gap-3">
-          <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: Gastei R$ 35 no Uber hoje" className="h-11 text-base" aria-label="Descreva a movimentação" enterKeyHint="done" />
+          <div className="flex gap-2">
+            <Input autoFocus value={text} onChange={(e) => { setText(e.target.value); setByVoice(false) }} placeholder="Ex.: Gastei 30 reais no mercado" className="h-12 text-base" aria-label="Descreva a movimentação" enterKeyHint="done" />
+            <Button type="button" size="icon" variant={listening ? 'default' : 'outline'} className={cn('size-12 shrink-0', listening && 'animate-pulse')} onClick={listen} aria-label="Falar em vez de digitar" title="Falar"><Mic /></Button>
+          </div>
+          {listening && <p className="text-sm text-primary">Ouvindo… fale, por exemplo: “gastei trinta reais no mercado”.</p>}
           {!text && (
             <div className="flex flex-wrap gap-1.5">
               {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setText(ex)} className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted">{ex}</button>)}
@@ -280,7 +315,7 @@ function QuickDialog({ open, onClose, onEdit }: { open: boolean; onClose: () => 
             <div className="rounded-xl border bg-muted/40 p-3 text-sm animate-in fade-in-0">
               <div className="mb-2 flex items-center gap-2 font-medium">
                 {parsed.type === 'receita' ? <TrendingUp className="size-4 text-positive" /> : <TrendingDown className="size-4 text-negative" />}
-                {parsed.type === 'receita' ? 'Receita' : 'Despesa'} · {parsed.amount ? brl(parsed.amount) : <span className="text-warning-ink">falta o valor</span>}
+                {parsed.type === 'receita' ? 'Entrada' : 'Saída'} · {parsed.amount ? brl(parsed.amount) : <span className="text-warning-ink">falta o valor</span>}
                 {parsed.installments > 1 && parsed.amount ? <span className="text-muted-foreground">em {parsed.installments}x de {brl(parsed.amount / parsed.installments)}</span> : null}
               </div>
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-muted-foreground">

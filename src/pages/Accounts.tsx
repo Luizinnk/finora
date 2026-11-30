@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useMemo, useState } from 'react'
-import { ArrowLeftRight, Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, TrendingUp, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Banknote, CreditCard, Landmark, Pencil, Plus, Smartphone, TrendingUp, Wallet, Zap, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
 import { averages, balances, cardSummary, invoiceDates, invoiceMonthFor, type Invoice } from '@/lib/finance'
@@ -156,8 +157,13 @@ export function Accounts() {
 
   return (
     <>
-      <PageHeader title="Contas e cartões" subtitle="Onde o seu dinheiro está e quanto você deve nos cartões."
+      <PageHeader title="Minhas contas" subtitle="Bancos, carteiras, dinheiro e cartões: onde está o seu dinheiro e quanto você deve nos cartões."
         actions={<><Button variant="outline" onClick={() => openTx({ type: 'transferencia' })}><ArrowLeftRight /> Transferir</Button><Button onClick={() => setAcc({})}><Plus /> Conta</Button><Button variant="outline" onClick={() => setCard({})}><CreditCard /> Cartão</Button></>} />
+      <Link to="/automacoes" className="mb-4 flex items-center gap-3 rounded-2xl border bg-card p-4 text-sm transition hover:border-primary/40">
+        <Zap className="size-5 shrink-0 text-primary" />
+        <span className="flex-1"><b>Registro automático e bancos conectados</b><span className="block text-muted-foreground">Movimentações entrando sozinhas pelo celular. Veja o status, pause ou ligue.</span></span>
+        <ArrowRight className="size-4 text-muted-foreground" />
+      </Link>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Disponível nas contas</p><Money value={b.available} className="text-xl font-semibold" /></div>
         <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Investido</p><Money value={b.invested} className="text-xl font-semibold" /></div>

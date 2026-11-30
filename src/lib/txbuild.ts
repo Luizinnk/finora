@@ -1,5 +1,5 @@
 // Monta as movimentações a partir de um lançamento: parcelas, recorrências e fatura do cartão.
-import type { DataSet, PayMethod, Recurrence, Tx, TxStatus, TxType } from './types'
+import type { DataSet, PayMethod, Recurrence, Tx, TxStatus, TxType, TxSource } from './types'
 import { addDays, addMonths, round2, today as todayFn, uid } from './format'
 import { invoiceMonthFor } from './finance'
 
@@ -19,6 +19,13 @@ export interface TxInput {
   notes?: string | null
   invoice_month?: string | null
   import_hash?: string | null
+  time?: string | null
+  source?: TxSource
+  debt_id?: string | null
+  needs_review?: boolean
+  review_reason?: string | null
+  external_id?: string | null
+  receipt_path?: string | null
 }
 
 const HORIZON: Record<Exclude<Recurrence, 'nenhuma'>, number> = { mensal: 12, semanal: 26, anual: 3 }
@@ -27,12 +34,17 @@ const step = (d: string, r: Recurrence, i: number) => (r === 'semanal' ? addDays
 export function buildTransactions(input: TxInput, data: Pick<DataSet, 'cards'>): Tx[] {
   const card = input.card_id ? data.cards.find((c) => c.id === input.card_id) ?? null : null
   const base = {
-    type: input.type, category_id: input.category_id, account_id: card ? null : input.account_id,
+    // pagamento de fatura sai de uma conta (account_id) para um cartão (card_id); compra no cartão não usa conta
+    type: input.type, category_id: input.category_id, account_id: card && input.type !== 'pagamento_fatura' ? null : input.account_id,
     to_account_id: input.type === 'transferencia' ? input.to_account_id ?? null : null,
     card_id: card ? card.id : input.type === 'pagamento_fatura' ? input.card_id : null,
-    payment_method: card ? 'credito' as PayMethod : input.payment_method, notes: input.notes ?? null,
+    payment_method: card && input.type !== 'pagamento_fatura' ? 'credito' as PayMethod : input.payment_method, notes: input.notes ?? null,
     installment_group: null as string | null, installment_no: null as number | null, installment_total: null as number | null,
     recurrence: 'nenhuma' as Recurrence, recurrence_group: null as string | null, import_hash: input.import_hash ?? null,
+    // sempre explícitos: em inserções em lote, um campo ausente viraria nulo no banco
+    time: input.time ?? null, source: input.source ?? ('manual' as TxSource), debt_id: input.debt_id ?? null,
+    needs_review: input.needs_review ?? false, review_reason: input.review_reason ?? null, external_id: input.external_id ?? null,
+    receipt_path: input.receipt_path ?? null,
   }
   if (input.type === 'pagamento_fatura') {
     return [{ ...base, id: uid(), description: input.description, amount: round2(input.amount), date: input.date, status: 'pago', invoice_month: input.invoice_month ?? null }]

@@ -29,6 +29,13 @@ export function Money({ value, className, signed, tone }: { value: number; class
   )
 }
 
+/** Valor com sinal e cor: entrada "+ R$" em verde, saída "− R$" em vermelho, neutro sem sinal. */
+export function Flow({ value, dir, className }: { value: number; dir: 'in' | 'out' | 'neutral'; className?: string }) {
+  const { hidden } = useStore()
+  const txt = hidden ? 'R$ ••••' : `${dir === 'in' ? '+ ' : dir === 'out' ? '− ' : ''}${brl(Math.abs(value))}`
+  return <span className={cn('tnum whitespace-nowrap', dir === 'in' && 'text-positive', dir === 'out' && 'text-negative', dir === 'neutral' && 'text-muted-foreground', hidden && 'money-hidden', className)}>{txt}</span>
+}
+
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

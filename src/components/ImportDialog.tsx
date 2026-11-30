@@ -7,6 +7,7 @@ import { Field, Money, NSelect } from '@/components/bits'
 import { useData, fail } from '@/lib/store'
 import { rowsFromCSV, rowsFromOFX, rowsFromTabgasto, type ImportRow } from '@/lib/importers'
 import { suggestCategory } from '@/lib/categorize'
+import { findMatch } from '@/lib/reconcile'
 import { catIndex, catLabel, invoiceMonthFor } from '@/lib/finance'
 import { diffDays, fmtDate, norm, uid } from '@/lib/format'
 import type { Tx } from '@/lib/types'
@@ -17,8 +18,8 @@ async function readText(file: File) {
 }
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { data, create } = useData()
-  const [rows, setRows] = useState<(ImportRow & { cat: string | null; dup: boolean })[]>([])
+  const { data, create, updateTx } = useData()
+  const [rows, setRows] = useState<(ImportRow & { cat: string | null; dup: boolean; confirms?: string })[]>([])
   const [kind, setKind] = useState<'csv' | 'ofx' | 'tabgasto' | null>(null)
   const [text, setText] = useState('')
   const [positiveIs, setPositiveIs] = useState<'auto' | 'receita' | 'despesa'>('auto')
@@ -41,8 +42,14 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
       const n = norm(name)
       return data.categories.find((c) => norm(c.name) === n)?.id ?? null
     }
+    const destId = d.slice(2), destCard = d.startsWith('c:')
+    const taken = new Set<string>()
     setRows(res.rows.map((r) => {
-      const dup = hashes.has(r.hash) || data.transactions.some((x) => x.type === r.type && Math.abs(x.amount - r.amount) < 0.01 && Math.abs(diffDays(x.date, r.date)) <= 1 && norm(x.description).split(' ')[0] === norm(r.description).split(' ')[0])
+      if (hashes.has(r.hash)) return { ...r, cat: null, dup: true, include: false }
+      // já registrada por outra fonte (notificação, atalho, você)? o extrato CONFIRMA em vez de duplicar
+      const m = findMatch({ type: r.type, amount: r.amount, date: r.date, description: r.description, account_id: destCard ? null : destId, card_id: destCard ? destId : null, source: 'importacao' }, data.transactions.filter((x) => !taken.has(x.id)), 3)
+      if (m && m.source !== 'importacao' && m.confirmed_by !== 'extrato') { taken.add(m.id); return { ...r, cat: m.category_id, dup: false, confirms: m.id, include: true } }
+      const dup = !!m || data.transactions.some((x) => x.type === r.type && Math.abs(x.amount - r.amount) < 0.01 && Math.abs(diffDays(x.date, r.date)) <= 1 && norm(x.description).split(' ')[0] === norm(r.description).split(' ')[0])
       return { ...r, cat: byCatName(r.categoryName) ?? suggestCategory(r.description, r.type, data), dup, include: !dup }
     }))
   }
@@ -63,13 +70,19 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
       const isCard = destValue.startsWith('c:')
       const id = destValue.slice(2)
       const card = isCard ? data.cards.find((c) => c.id === id)! : null
-      const txs: Partial<Tx>[] = selected.map((r) => ({
+      const confirm = selected.filter((r) => r.confirms)
+      for (const r of confirm) {
+        const x = data.transactions.find((t) => t.id === r.confirms)
+        await updateTx(r.confirms!, { confirmed_by: 'extrato', import_hash: r.hash, ...(x && x.status !== 'pago' ? { status: 'pago' as const, date: r.date } : {}) })
+      }
+      const txs: Partial<Tx>[] = selected.filter((r) => !r.confirms).map((r) => ({
         id: uid(), type: r.type, description: r.description.slice(0, 140), amount: Math.round(r.amount * 100) / 100, date: r.date,
         category_id: r.cat, account_id: card ? null : id, card_id: card ? card.id : null, invoice_month: card ? invoiceMonthFor(card, r.date) : null,
         payment_method: card ? 'credito' : null, status: card || r.paid ? 'pago' : 'pendente', recurrence: 'nenhuma', import_hash: r.hash,
+        source: 'importacao', confirmed_by: 'extrato', needs_review: !r.cat, review_reason: r.cat ? null : 'Categoria desconhecida',
       }))
-      await create('transactions', txs)
-      toast.success(`${txs.length} movimentações importadas e categorizadas.`)
+      if (txs.length) await create('transactions', txs)
+      toast.success(`${txs.length} ${txs.length === 1 ? 'movimentação importada' : 'movimentações importadas'}${confirm.length ? ` e ${confirm.length} confirmadas (já estavam no extrato, não duplicaram)` : ''}.`)
       setRows([]); setKind(null); onClose()
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
@@ -115,7 +128,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                     <tr key={i} className={`border-t ${r.include ? '' : 'opacity-50'}`}>
                       <td className="p-2"><input type="checkbox" checked={r.include} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, include: e.target.checked } : x)))} aria-label="Importar esta linha" /></td>
                       <td className="tnum p-2 whitespace-nowrap">{fmtDate(r.date)}</td>
-                      <td className="p-2">{r.description}{r.dup && <span className="ml-2 rounded bg-warning/20 px-1.5 text-xs text-warning-ink">já existe?</span>}</td>
+                      <td className="p-2">{r.description}{r.dup && <span className="ml-2 rounded bg-warning/20 px-1.5 text-xs text-warning-ink">já existe?</span>}{r.confirms && <span className="ml-2 rounded bg-accent px-1.5 text-xs text-accent-foreground">já registrada · vai confirmar</span>}</td>
                       <td className="p-2 text-muted-foreground">{catLabel(r.cat, idx)}</td>
                       <td className="p-2 text-right"><Money value={r.type === 'receita' ? r.amount : -r.amount} tone={r.type === 'receita' ? 'pos' : undefined} /></td>
                     </tr>

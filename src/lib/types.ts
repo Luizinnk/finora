@@ -6,6 +6,9 @@ export type PayMethod = 'pix' | 'debito' | 'credito' | 'dinheiro' | 'boleto' | '
 export type Recurrence = 'nenhuma' | 'semanal' | 'mensal' | 'anual'
 export type CatKind = 'essencial' | 'estilo' | 'receita' | 'investimento'
 export type AccountKind = 'corrente' | 'poupanca' | 'carteira_digital' | 'dinheiro' | 'investimento'
+/** De onde veio o registro. */
+export type TxSource = 'manual' | 'texto' | 'voz' | 'importacao' | 'notificacao' | 'atalho' | 'open_finance' | 'recorrencia'
+export type DebtKind = 'emprestimo' | 'financiamento' | 'cartao' | 'cheque_especial' | 'pessoa' | 'outro'
 
 export interface NotifyPrefs {
   bills: boolean
@@ -22,6 +25,8 @@ export interface Settings {
   notify?: Partial<NotifyPrefs>
   systemNotifications?: boolean
   ignoredDuplicates?: string[]
+  /** Itens da central "Precisa da sua atenção" que o usuário mandou ignorar. */
+  reviewIgnored?: string[]
 }
 
 export interface Profile {
@@ -104,6 +109,31 @@ export interface Tx {
   notes: string | null
   import_hash: string | null
   created_at?: string
+  /** Horário (HH:MM:SS), quando conhecido. */
+  time?: string | null
+  source?: TxSource
+  /** Caminho do comprovante no Storage (pasta do usuário). */
+  receipt_path?: string | null
+  needs_review?: boolean
+  review_reason?: string | null
+  /** Confirmada por outra fonte (extrato importado, Open Finance ou você). */
+  confirmed_by?: 'extrato' | 'open_finance' | 'manual' | null
+  external_id?: string | null
+  debt_id?: string | null
+}
+
+export interface Debt {
+  id: string
+  name: string
+  creditor: string | null
+  kind: DebtKind
+  amount_total: number
+  monthly_payment: number | null
+  interest_month: number | null
+  due_day: number | null
+  started_on: string
+  archived: boolean
+  created_at?: string
 }
 
 export interface Budget {
@@ -130,9 +160,10 @@ export interface DataSet {
   transactions: Tx[]
   budgets: Budget[]
   rules: Rule[]
+  debts: Debt[]
 }
 
-export type TableName = 'accounts' | 'cards' | 'categories' | 'goals' | 'goal_allocations' | 'transactions' | 'budgets' | 'category_rules'
+export type TableName = 'accounts' | 'cards' | 'categories' | 'goals' | 'goal_allocations' | 'transactions' | 'budgets' | 'category_rules' | 'debts'
 
 export const ACCOUNT_KIND_LABEL: Record<AccountKind, string> = {
   corrente: 'Conta corrente',
@@ -158,4 +189,12 @@ export const KIND_LABEL: Record<CatKind, string> = {
   estilo: 'Estilo de vida',
   receita: 'Receita',
   investimento: 'Investimento',
+}
+
+export const SOURCE_LABEL: Record<TxSource, string> = {
+  manual: 'Você registrou', texto: 'Registro por texto', voz: 'Registro por voz', importacao: 'Extrato importado',
+  notificacao: 'Notificação do banco', atalho: 'Atalho do iPhone', open_finance: 'Banco conectado', recorrencia: 'Repetição automática',
+}
+export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
+  emprestimo: 'Empréstimo', financiamento: 'Financiamento', cartao: 'Cartão (rotativo/parcelado)', cheque_especial: 'Cheque especial', pessoa: 'Com uma pessoa', outro: 'Outra',
 }

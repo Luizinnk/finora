@@ -10,6 +10,7 @@ export const DEFAULT_CATEGORIES: [string, CatKind, string, string[]][] = [
   ['Educação', 'essencial', 'graduation-cap', ['Cursos', 'Livros', 'Mensalidade']],
   ['Trabalho', 'essencial', 'briefcase', []],
   ['Impostos e taxas', 'essencial', 'receipt', []],
+  ['Dívidas', 'essencial', 'landmark', ['Empréstimo', 'Financiamento', 'Acordos']],
   ['Alimentação', 'estilo', 'utensils', ['Restaurantes', 'Delivery', 'Café e lanches']],
   ['Lazer', 'estilo', 'party-popper', ['Passeios', 'Viagens', 'Jogos']],
   ['Assinaturas', 'estilo', 'repeat', []],

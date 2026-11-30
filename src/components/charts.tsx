@@ -72,7 +72,7 @@ export function NetWorthChart({ data }: { data: { month: string; netWorth: numbe
           <XAxis dataKey="month" tickFormatter={fmtMonthShort} tick={axis} axisLine={false} tickLine={false} />
           <YAxis tickFormatter={yTick(hidden)} tick={axis} axisLine={false} tickLine={false} width={44} />
           <Tooltip content={<Tip fmtLabel={fmtMonthShort} />} />
-          <Area type="monotone" dataKey="netWorth" name="Patrimônio líquido" stroke="var(--primary)" strokeWidth={2} fill="url(#nw)" dot={false} activeDot={{ r: 4 }} />
+          <Area type="monotone" dataKey="netWorth" name="Tudo o que você tem" stroke="var(--primary)" strokeWidth={2} fill="url(#nw)" dot={false} activeDot={{ r: 4 }} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

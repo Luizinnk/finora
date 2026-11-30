@@ -26,7 +26,12 @@ interface StoreValue {
   reload: () => Promise<void>
   addTx: (input: TxInput) => Promise<Tx[]>
   updateTx: (id: string, patch: Partial<Tx>) => Promise<void>
-  removeTx: (ids: string[]) => Promise<void>
+  removeTx: (ids: string[]) => Promise<Tx[]>
+  /** Volta movimentações excluídas (mesmo id). */
+  restoreTx: (rows: Tx[]) => Promise<void>
+  updateManyTx: (ids: string[], patch: Partial<Tx>) => Promise<void>
+  /** Excluídas nesta sessão (para desfazer). */
+  trash: Tx[]
   create: <T>(table: TableName, rows: object[]) => Promise<T[]>
   update: <T>(table: TableName, id: string, patch: object) => Promise<T>
   remove: (table: TableName, ids: string[]) => Promise<void>
@@ -46,6 +51,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
   // fica guardado na aba: se o app recarregar (versão nova), a tela de nova senha continua
   const RECOVER_KEY = 'finora:recuperando'
+  const [trash, setTrash] = useState<Tx[]>([])
   const [recovering, setRecoveringState] = useState(() => sessionStorage.getItem(RECOVER_KEY) === '1')
   const setRecovering = (v: boolean) => { if (v) sessionStorage.setItem(RECOVER_KEY, '1'); else sessionStorage.removeItem(RECOVER_KEY); setRecoveringState(v) }
   const repoRef = useRef<Repo | null>(null)
@@ -170,7 +176,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await update<Tx>('transactions', id, patch)
     if (patch.category_id && patch.description) learn(patch.description, patch.category_id)
   }
-  const removeTx = (ids: string[]) => remove('transactions', ids)
+  const removeTx = async (ids: string[]) => {
+    const set = new Set(ids)
+    const rows = (dataRef.current?.transactions ?? []).filter((x) => set.has(x.id))
+    await remove('transactions', ids)
+    setTrash((t) => [...rows, ...t].slice(0, 300))
+    return rows
+  }
+  const restoreTx = async (rows: Tx[]) => {
+    if (!rows.length) return
+    const clean = rows.map(({ created_at: _c, ...r }) => { void _c; return r })
+    const created = await repoRef.current!.insert<Tx>('transactions', clean)
+    const ids = new Set(created.map((c) => c.id))
+    setTrash((t) => t.filter((x) => !ids.has(x.id)))
+    patchData((d) => ({ ...d, transactions: [...d.transactions.filter((x) => !ids.has(x.id)), ...created].sort((a, b) => a.date.localeCompare(b.date)) }))
+  }
+  const updateManyTx = async (ids: string[], patch: Partial<Tx>) => {
+    await repoRef.current!.updateMany('transactions', ids, patch)
+    const set = new Set(ids)
+    patchData((d) => ({ ...d, transactions: d.transactions.map((x) => (set.has(x.id) ? { ...x, ...patch } : x)) }))
+  }
 
   const saveProfile = async (patch: Partial<Profile>) => {
     const p = await repoRef.current!.saveProfile(patch)
@@ -179,7 +204,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value: StoreValue = {
     status, recovering, endRecovery: () => setRecovering(false), mode, email, data, error, hidden, toggleHidden, enterDemo, exitDemo, signOut, reload,
-    addTx, updateTx, removeTx, create, update, remove, saveProfile, learn, repo: repoRef.current,
+    addTx, updateTx, removeTx, restoreTx, updateManyTx, trash, create, update, remove, saveProfile, learn, repo: repoRef.current,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

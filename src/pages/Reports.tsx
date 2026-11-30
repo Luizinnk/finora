@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { HealthCard } from '@/components/Health'
+import { toPay } from '@/lib/insights'
 import { FileDown, FileSpreadsheet, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData } from '@/lib/store'
@@ -37,7 +40,8 @@ export function Reports() {
   const prev = useMemo(() => stats(data.transactions, pr.from, pr.to, idx), [data, pr.from, pr.to, idx])
   const nwStart = balances(data, addDays(r.from, -1)).netWorth, nwEnd = balances(data, r.to).netWorth
   const cats = [...cur.byCat.entries()].sort((a, b) => b[1] - a[1])
-  const recs = [ask('Onde estou gastando dinheiro demais?', data), ask('Como está minha saúde financeira?', data)]
+  const recs = [ask('Onde estou gastando dinheiro demais?', data), ask('Quanto posso economizar?', data)]
+  const navigate = useNavigate()
   const pj = projection(data)
   const move = (k: number) => setRef(p === 'semana' ? addDays(ref, 7 * k) : p === 'ano' ? addMonths(ref, 12 * k) : addMonths(ref, k))
 
@@ -57,8 +61,8 @@ export function Reports() {
     const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
-      { Indicador: 'Receitas', Valor: cur.inc }, { Indicador: 'Despesas', Valor: cur.exp }, { Indicador: 'Saldo', Valor: cur.inc - cur.exp },
-      { Indicador: 'Patrimônio no início', Valor: nwStart }, { Indicador: 'Patrimônio no fim', Valor: nwEnd },
+      { Indicador: 'Dinheiro que entrou', Valor: cur.inc }, { Indicador: 'Dinheiro que saiu', Valor: cur.exp }, { Indicador: 'Resultado', Valor: cur.inc - cur.exp },
+      { Indicador: 'Tudo o que você tinha no início', Valor: nwStart }, { Indicador: 'Tudo o que você tinha no fim', Valor: nwEnd },
     ]), 'Resumo')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cats.map(([Categoria, Valor]) => ({ Categoria, Valor }))), 'Categorias')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Movimentações')
@@ -89,32 +93,50 @@ export function Reports() {
         <Button variant="ghost" size="sm" onClick={() => move(1)}>Próximo ›</Button>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Receitas e despesas" action={<span className="text-xs text-muted-foreground">vs período anterior</span>}>
+        <Panel title="Entrou e saiu" action={<span className="text-xs text-muted-foreground">comparado ao período anterior</span>}>
           <div className="divide-y">
-            <Line label="Receitas" a={cur.inc} b={prev.inc} />
-            <Line label="Despesas" a={cur.exp} b={prev.exp} inverse />
-            <Line label="Saldo do período" a={cur.inc - cur.exp} b={prev.inc - prev.exp} />
+            <Line label="Dinheiro que entrou" a={cur.inc} b={prev.inc} />
+            <Line label="Dinheiro que saiu" a={cur.exp} b={prev.exp} inverse />
+            <Line label="Resultado do período" a={cur.inc - cur.exp} b={prev.inc - prev.exp} />
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">Capacidade de economia: {cur.inc ? pct((cur.inc - cur.cons) / cur.inc) : '–'} da renda ({brl(cur.inc - cur.cons)}).</p>
+          <p className="mt-2 text-sm text-muted-foreground">Você conseguiu guardar {cur.inc ? pct((cur.inc - cur.cons) / cur.inc) : '–'} do que entrou ({brl(cur.inc - cur.cons)}).</p>
         </Panel>
-        <Panel title="Evolução patrimonial">
+        <Panel title="Tudo o que você tem" action={<span className="text-xs text-muted-foreground">contas + investimentos − cartões</span>}>
           <div className="flex items-end gap-6 text-sm">
             <div><p className="text-xs text-muted-foreground">No início</p><Money value={nwStart} className="text-lg font-semibold" /></div>
             <div><p className="text-xs text-muted-foreground">No fim</p><Money value={nwEnd} className="text-lg font-semibold" /></div>
             <div><p className="text-xs text-muted-foreground">Variação</p><Money value={nwEnd - nwStart} tone="auto" signed className="text-lg font-semibold" /></div>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">Previsão para o fim do mês atual: saldo de {brl(pj.end)} nas contas.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Como seu dinheiro deve ficar no fim deste mês: {brl(pj.end)} nas contas.</p>
         </Panel>
-        <Panel title="Gastos por categoria">
-          {cats.length ? <ul className="divide-y text-sm">{cats.slice(0, 10).map(([n, v]) => <li key={n} className="flex justify-between py-1.5"><span>{n}</span><span className="flex gap-3"><span className="text-muted-foreground">{pct(v / (cur.exp || 1))}</span><Money value={v} className="w-24 text-right font-medium" /></span></li>)}</ul> : <p className="text-sm text-muted-foreground">Sem despesas no período.</p>}
+        <Panel title="Gastos por categoria" action={<span className="text-xs text-muted-foreground">toque para ver as movimentações</span>}>
+          {cats.length ? (
+            <ul className="grid gap-2 text-sm">
+              {cats.slice(0, 10).map(([n, v]) => {
+                const id = data.categories.find((c) => !c.parent_id && c.name === n)?.id
+                return (
+                  <li key={n}>
+                    <button onClick={() => navigate(`/extrato?${new URLSearchParams({ ...(id ? { categoria: id } : { q: n }), mes: r.from }).toString()}`)} className="group block w-full text-left">
+                      <span className="flex justify-between"><span className="group-hover:text-primary">{n}</span><span className="flex gap-3"><span className="text-muted-foreground">{pct(v / (cur.exp || 1))}</span><Money value={v} className="w-24 text-right font-medium" /></span></span>
+                      <span className="mt-1 block h-2 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-[var(--chart-2)] group-hover:opacity-80" style={{ width: `${Math.max(2, (v / (cats[0][1] || 1)) * 100)}%` }} /></span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="text-sm text-muted-foreground">Sem gastos no período.</p>}
         </Panel>
         <Panel title="Maiores gastos">
-          {cur.top.length ? <ul className="divide-y text-sm">{cur.top.map((x) => <li key={x.id} className="flex justify-between py-1.5"><span className="truncate">{x.description} <span className="text-xs text-muted-foreground">· {fmtDate(x.date)}</span></span><Money value={x.amount} className="font-medium" /></li>)}</ul> : <p className="text-sm text-muted-foreground">Sem despesas no período.</p>}
+          {cur.top.length ? <ul className="divide-y text-sm">{cur.top.map((x) => <li key={x.id}><button onClick={() => navigate(`/extrato?${new URLSearchParams({ q: x.description, mes: r.from }).toString()}`)} className="flex w-full justify-between py-1.5 text-left hover:text-primary"><span className="truncate">{x.description} <span className="text-xs text-muted-foreground">· {fmtDate(x.date)}</span></span><Money value={x.amount} className="font-medium" /></button></li>)}</ul> : <p className="text-sm text-muted-foreground">Sem gastos no período.</p>}
         </Panel>
+        <Panel title="Contas que vêm por aí">
+          {(() => { const tp = toPay(data); return <p className="text-sm">Nos próximos 30 dias: <b>{tp.count}</b> {tp.count === 1 ? 'conta ou fatura' : 'contas e faturas'}, somando <Money value={tp.total} className="font-semibold" />. <button onClick={() => navigate('/calendario')} className="text-primary hover:underline">Ver lista</button></p> })()}
+        </Panel>
+        <HealthCard data={data} />
         <Panel title="Metas">
           {data.goals.length ? <ul className="divide-y text-sm">{data.goals.filter((g) => !g.archived).map((g) => { const gp = goalProgress(g, data.allocations); return <li key={g.id} className="flex justify-between py-1.5"><span>{g.icon} {g.name}</span><span>{pct(gp.pct)} · <Money value={gp.saved} /></span></li> })}</ul> : <p className="text-sm text-muted-foreground">Nenhuma meta cadastrada.</p>}
         </Panel>
-        <Panel title="Recomendações">
+        <Panel title="Oportunidades de economia">
           {recs.map((a) => <div key={a.title} className="mb-3 text-sm"><p className="font-medium">{a.title}</p><ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">{a.lines.slice(0, 3).map((l, i) => <li key={i}>{l.replace(/\*\*/g, '')}</li>)}</ul></div>)}
         </Panel>
       </div>

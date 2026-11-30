@@ -8,12 +8,16 @@ import { Button } from '@/components/ui/button'
 import { Login, NewPassword } from '@/pages/Login'
 import { Onboarding } from '@/pages/Onboarding'
 import { Overview } from '@/pages/Overview'
-import { Transactions } from '@/pages/Transactions'
+import { Extrato } from '@/pages/Extrato'
 import { Spend } from '@/pages/Spend'
 import { Accounts } from '@/pages/Accounts'
 import { Budgets } from '@/pages/Budgets'
 import { Goals } from '@/pages/Goals'
 import { Planned } from '@/pages/Planned'
+import { Planning } from '@/pages/Planning'
+import { Debts } from '@/pages/Debts'
+import { Attention } from '@/pages/Attention'
+import { Automations } from '@/pages/Automations'
 import { Subscriptions } from '@/pages/Subscriptions'
 import { Investments } from '@/pages/Investments'
 import { Calendar } from '@/pages/Calendar'
@@ -51,12 +55,17 @@ export default function App() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Overview />} />
-          <Route path="movimentacoes" element={<Transactions />} />
+          <Route path="extrato" element={<Extrato />} />
+          <Route path="movimentacoes" element={<Navigate to="/extrato" replace />} />
           <Route path="gastar" element={<Spend />} />
           <Route path="contas" element={<Accounts />} />
           <Route path="orcamentos" element={<Budgets />} />
           <Route path="metas" element={<Goals />} />
           <Route path="programados" element={<Planned />} />
+          <Route path="planejamento" element={<Planning />} />
+          <Route path="dividas" element={<Debts />} />
+          <Route path="atencao" element={<Attention />} />
+          <Route path="automacoes" element={<Automations />} />
           <Route path="assinaturas" element={<Subscriptions />} />
           <Route path="investimentos" element={<Investments />} />
           <Route path="calendario" element={<Calendar />} />

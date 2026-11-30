@@ -1,67 +1,73 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Banknote, Building2, Check, FileUp, MessageSquareText, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Field, NSelect, Seg } from '@/components/bits'
+import { Field } from '@/components/bits'
 import { Mark } from '@/components/Logo'
-import { ACCOUNT_KIND_LABEL, type AccountKind, type Account, type Card } from '@/lib/types'
-import { addMonths, brl, daysIn, parseMoney, parts, today, ymd } from '@/lib/format'
+import { BANKS } from '@/lib/notify-parser'
+import type { Account } from '@/lib/types'
+import { addMonths, daysIn, parseMoney, parts, today, ymd } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-interface AccRow { name: string; kind: AccountKind; balance: string }
-interface CardRow { name: string; limit: string; closing: string; due: string }
+interface BankRow { name: string; balance: string; card: boolean; closing: string; due: string; limit: string }
+type Capture = 'anotar' | 'importar' | 'automatico' | 'conectar'
+const CAPTURE: { id: Capture; icon: typeof FileUp; title: string; text: string; soon?: boolean }[] = [
+  { id: 'anotar', icon: MessageSquareText, title: 'Eu anoto rapidinho', text: 'Escreva ou fale: “gastei 30 no mercado”. O FINORA entende e organiza.' },
+  { id: 'importar', icon: FileUp, title: 'Importar o extrato do banco', text: 'Baixe o arquivo (OFX ou CSV) no app do banco e envie aqui.' },
+  { id: 'automatico', icon: Smartphone, title: 'Registro automático', text: 'iPhone: compras com Apple Pay entram sozinhas por um Atalho. Android: app complementar em preparação.' },
+  { id: 'conectar', icon: Building2, title: 'Conectar meu banco', text: 'Open Finance: ainda não disponível (depende de contratação).', soon: true },
+]
 
 export function Onboarding() {
   const { data, create, saveProfile, addTx } = useData()
   const [step, setStep] = useState(0)
   const [name, setName] = useState(data.profile.display_name ?? '')
-  const [incomeType, setIncomeType] = useState<'fixa' | 'variavel'>('fixa')
+  const [banks, setBanks] = useState<BankRow[]>([])
+  const [other, setOther] = useState('')
+  const [cash, setCash] = useState(true)
+  const [cashBal, setCashBal] = useState('')
+  const [capture, setCapture] = useState<Capture[]>(['anotar'])
   const [income, setIncome] = useState('')
   const [payDay, setPayDay] = useState('5')
-  const [autoSalary, setAutoSalary] = useState(true)
-  const [accs, setAccs] = useState<AccRow[]>([{ name: 'Conta principal', kind: 'corrente', balance: '' }])
-  const [cards, setCards] = useState<CardRow[]>([])
-  const [goal, setGoal] = useState<'reserva' | 'outro' | 'nenhum'>('reserva')
-  const [goalName, setGoalName] = useState('')
-  const [goalTarget, setGoalTarget] = useState('')
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
 
-  const inc = parseMoney(income) || 0
-  const reserveSuggestion = Math.ceil((inc * 0.5 * 6) / 100) * 100
-
-  const next = () => {
-    setErr('')
-    if (step === 0 && !(inc >= 0)) return setErr('Informe a renda mensal (pode ser aproximada).')
-    if (step === 1 && !accs.some((a) => a.name.trim())) return setErr('Cadastre pelo menos uma conta.')
-    if (step === 2 && cards.some((c) => c.name.trim() && (!(+c.closing >= 1 && +c.closing <= 31) || !(+c.due >= 1 && +c.due <= 31)))) return setErr('Os dias de fechamento e vencimento devem ser entre 1 e 31.')
-    setStep((s) => s + 1)
-  }
+  const toggleBank = (n: string) => setBanks((p) => (p.some((b) => b.name === n) ? p.filter((b) => b.name !== n) : [...p, { name: n, balance: '', card: false, closing: '3', due: '10', limit: '' }]))
+  const setBank = (i: number, patch: Partial<BankRow>) => setBanks((p) => p.map((b, j) => (j === i ? { ...b, ...patch } : b)))
+  const addOther = () => { const n = other.trim(); if (n && !banks.some((b) => b.name.toLowerCase() === n.toLowerCase())) { toggleBank(n); setOther('') } }
 
   const finish = async () => {
     setBusy(true)
-    setErr('')
     try {
-      const createdAccs = await create<Account>('accounts', accs.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), kind: a.kind, opening_balance: parseMoney(a.balance) || 0 })))
-      const main = createdAccs.find((a) => a.kind !== 'investimento') ?? createdAccs[0]
-      const cardRows = cards.filter((c) => c.name.trim())
-      if (cardRows.length) await create<Card>('cards', cardRows.map((c) => ({ name: c.name.trim(), limit_amount: parseMoney(c.limit) || 0, closing_day: +c.closing, due_day: +c.due, pay_account_id: main?.id ?? null })))
-      if (goal === 'reserva' && reserveSuggestion > 0) await create('goals', [{ name: 'Reserva de emergência', icon: '🛟', target: reserveSuggestion, is_emergency: true }])
-      if (goal === 'outro' && goalName.trim() && parseMoney(goalTarget) > 0) await create('goals', [{ name: goalName.trim(), icon: '🎯', target: parseMoney(goalTarget) }])
-      if (incomeType === 'fixa' && autoSalary && inc > 0 && main) {
+      const rows = banks.map((b) => ({ name: b.name.slice(0, 60), kind: 'corrente', opening_balance: parseMoney(b.balance) || 0 }))
+      if (cash) rows.push({ name: 'Dinheiro', kind: 'dinheiro', opening_balance: parseMoney(cashBal) || 0 })
+      if (!rows.length) rows.push({ name: 'Conta principal', kind: 'corrente', opening_balance: 0 })
+      const accs = await create<Account>('accounts', rows)
+      const main = accs.find((a) => a.kind === 'corrente') ?? accs[0]
+      const cards = banks.filter((b) => b.card).map((b) => ({
+        name: `Cartão ${b.name}`.slice(0, 60), limit_amount: parseMoney(b.limit) || 0,
+        closing_day: Math.min(31, Math.max(1, +b.closing || 3)), due_day: Math.min(31, Math.max(1, +b.due || 10)),
+        pay_account_id: accs.find((a) => a.name === b.name)?.id ?? main?.id ?? null,
+      }))
+      if (cards.length) await create('cards', cards)
+      const inc = parseMoney(income)
+      if (inc > 0 && main) {
         const t = today(), { y, m, d } = parts(t)
         const day = Math.min(Math.max(1, +payDay || 5), 28)
         const first = d < day ? ymd(y, m, day) : addMonths(ymd(y, m, Math.min(day, daysIn(y, m))), 1)
         const salary = data.categories.find((c) => c.name === 'Salário' && !c.parent_id)
-        await addTx({ type: 'receita', description: 'Salário', amount: inc, date: first, category_id: salary?.id ?? null, account_id: main.id, card_id: null, payment_method: 'transferencia', status: 'previsto', installments: 1, recurrence: 'mensal' })
+        await addTx({ type: 'receita', description: 'Salário', amount: inc, date: first, category_id: salary?.id ?? null, account_id: main.id, card_id: null, payment_method: 'transferencia', status: 'previsto', installments: 1, recurrence: 'mensal', source: 'recorrencia' })
       }
-      await saveProfile({ display_name: name.trim() || null, income_type: incomeType, monthly_income: inc, onboarded: true })
-      toast.success('Tudo pronto! Bem-vindo ao FINORA.')
+      await saveProfile({ display_name: name.trim() || null, monthly_income: inc > 0 ? inc : data.profile.monthly_income, onboarded: true, settings: { ...data.profile.settings, capture } as typeof data.profile.settings })
+      toast.success('Tudo pronto! O FINORA já está organizando seu dinheiro.')
+      if (capture.includes('importar')) location.hash = '#/extrato?importar=1'
+      else if (capture.includes('automatico')) location.hash = '#/automacoes'
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
 
-  const steps = ['Você', 'Contas', 'Cartões', 'Objetivo']
+  const steps = ['Seus bancos', 'Como registrar', 'Saldos', 'Pronto']
+  const last = steps.length - 1
   return (
     <div className="flex min-h-dvh items-start justify-center bg-gradient-to-b from-accent/50 to-background px-4 py-10 safe-top">
       <div className="w-full max-w-lg">
@@ -69,7 +75,7 @@ export function Onboarding() {
         <ol className="mb-6 flex gap-2" aria-label="Etapas">
           {steps.map((s, i) => (
             <li key={s} className="flex-1">
-              <div className={`h-1 rounded-full ${i <= step ? 'bg-primary' : 'bg-muted'}`} />
+              <div className={`h-1.5 rounded-full ${i <= step ? 'bg-primary' : 'bg-muted'}`} />
               <span className={`mt-1.5 block text-xs ${i === step ? 'font-medium' : 'text-muted-foreground'}`}>{s}</span>
             </li>
           ))}
@@ -77,70 +83,78 @@ export function Onboarding() {
         <div className="rounded-2xl border bg-card p-6 shadow-sm animate-in fade-in-0 slide-in-from-right-2" key={step}>
           {step === 0 && (
             <div className="grid gap-4">
-              <div><h1 className="text-xl font-semibold">Vamos começar por você</h1><p className="text-sm text-muted-foreground">Leva menos de 2 minutos. Dá para mudar tudo depois.</p></div>
-              <Field label="Seu nome"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
-              <Field label="Sua renda é"><Seg value={incomeType} onChange={setIncomeType} className="w-full [&>button]:flex-1" options={[{ value: 'fixa', label: 'Fixa (salário)' }, { value: 'variavel', label: 'Variável' }]} /></Field>
-              <Field label={incomeType === 'fixa' ? 'Renda mensal líquida (R$)' : 'Média que entra por mês (R$)'} hint="Usada para metas, margem de segurança e o método 50/30/20.">
-                <Input inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} placeholder="0,00" className="tnum" />
-              </Field>
-              {incomeType === 'fixa' && (
-                <div className="grid grid-cols-[110px_1fr] items-end gap-3">
-                  <Field label="Dia que recebe"><Input type="number" min={1} max={28} value={payDay} onChange={(e) => setPayDay(e.target.value)} /></Field>
-                  <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={autoSalary} onChange={(e) => setAutoSalary(e.target.checked)} /> Prever o salário todo mês</label>
-                </div>
-              )}
+              <div><h1 className="text-xl font-semibold">Quais bancos você usa?</h1><p className="text-sm text-muted-foreground">Toque em todos que você tem. Dá para mudar depois.</p></div>
+              <div className="flex flex-wrap gap-2">
+                {BANKS.map((b) => {
+                  const on = banks.some((x) => x.name === b.name)
+                  return <button key={b.id} onClick={() => toggleBank(b.name)} className={cn('rounded-full border px-3.5 py-2 text-sm transition', on ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>{on && <Check className="mr-1 inline size-3.5" />}{b.name}</button>
+                })}
+                {banks.filter((b) => !BANKS.some((x) => x.name === b.name)).map((b) => <button key={b.name} onClick={() => toggleBank(b.name)} className="rounded-full border border-primary bg-primary px-3.5 py-2 text-sm text-primary-foreground"><Check className="mr-1 inline size-3.5" />{b.name}</button>)}
+              </div>
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addOther() }}><Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="Outro banco ou carteira" maxLength={60} /><Button type="submit" variant="outline">Adicionar</Button></form>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} className="size-4 accent-[var(--primary)]" /><Banknote className="size-4" /> Também guardo dinheiro em espécie</label>
             </div>
           )}
           {step === 1 && (
-            <div className="grid gap-4">
-              <div><h1 className="text-xl font-semibold">Onde está o seu dinheiro?</h1><p className="text-sm text-muted-foreground">Contas, carteiras digitais, dinheiro físico e investimentos. Informe o saldo de hoje.</p></div>
-              {accs.map((a, i) => (
-                <div key={i} className="grid grid-cols-[1fr_1fr] gap-2 rounded-xl border p-3 sm:grid-cols-[1.3fr_1fr_1fr_auto]">
-                  <Input value={a.name} onChange={(e) => setAccs(accs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Nome (ex.: Nubank)" aria-label="Nome da conta" className="col-span-2 sm:col-span-1" />
-                  <NSelect value={a.kind} onChange={(e) => setAccs(accs.map((x, j) => (j === i ? { ...x, kind: e.target.value as AccountKind } : x)))} aria-label="Tipo">
-                    {(Object.keys(ACCOUNT_KIND_LABEL) as AccountKind[]).map((k) => <option key={k} value={k}>{ACCOUNT_KIND_LABEL[k]}</option>)}
-                  </NSelect>
-                  <Input inputMode="decimal" value={a.balance} onChange={(e) => setAccs(accs.map((x, j) => (j === i ? { ...x, balance: e.target.value } : x)))} placeholder="Saldo R$" aria-label="Saldo atual" className="tnum" />
-                  {accs.length > 1 && <Button variant="ghost" size="icon" onClick={() => setAccs(accs.filter((_, j) => j !== i))} aria-label="Remover"><Trash2 /></Button>}
-                </div>
-              ))}
-              <Button variant="outline" onClick={() => setAccs([...accs, { name: '', kind: 'corrente', balance: '' }])}><Plus /> Adicionar conta</Button>
+            <div className="grid gap-3">
+              <div><h1 className="text-xl font-semibold">Como quer registrar suas movimentações?</h1><p className="text-sm text-muted-foreground">Pode escolher mais de um. Você muda quando quiser.</p></div>
+              {CAPTURE.map((c) => {
+                const on = capture.includes(c.id)
+                return (
+                  <button key={c.id} disabled={c.soon} onClick={() => setCapture((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                    className={cn('flex gap-3 rounded-xl border p-3.5 text-left transition', on && 'border-primary bg-accent', c.soon ? 'opacity-55' : 'hover:border-primary/40')}>
+                    <c.icon className="mt-0.5 size-5 shrink-0 text-primary" />
+                    <span className="flex-1"><b className="block">{c.title}{c.soon && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">em breve</span>}</b><span className="text-sm text-muted-foreground">{c.text}</span></span>
+                    {on && <Check className="size-5 shrink-0 text-primary" />}
+                  </button>
+                )
+              })}
             </div>
           )}
           {step === 2 && (
             <div className="grid gap-4">
-              <div><h1 className="text-xl font-semibold">Cartões de crédito</h1><p className="text-sm text-muted-foreground">Opcional. Com fechamento e vencimento, eu monto suas faturas automaticamente.</p></div>
-              {cards.map((c, i) => (
-                <div key={i} className="grid grid-cols-3 gap-2 rounded-xl border p-3">
-                  <Input value={c.name} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Nome do cartão" className="col-span-3" aria-label="Nome do cartão" />
-                  <Field label="Limite"><Input inputMode="decimal" value={c.limit} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, limit: e.target.value } : x)))} className="tnum" /></Field>
-                  <Field label="Fecha dia"><Input type="number" min={1} max={31} value={c.closing} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, closing: e.target.value } : x)))} /></Field>
-                  <Field label="Vence dia"><Input type="number" min={1} max={31} value={c.due} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, due: e.target.value } : x)))} /></Field>
+              <div><h1 className="text-xl font-semibold">Quanto tem em cada um hoje?</h1><p className="text-sm text-muted-foreground">Opcional, mas deixa o “quanto eu tenho” certinho. Olhe no app do banco.</p></div>
+              {!banks.length && !cash && <p className="text-sm text-muted-foreground">Você não escolheu bancos. Vou criar uma “Conta principal” que você pode renomear.</p>}
+              {banks.map((b, i) => (
+                <div key={b.name} className="grid gap-2 rounded-xl border p-3">
+                  <div className="grid grid-cols-[1fr_140px] items-end gap-2">
+                    <span className="font-medium">{b.name}</span>
+                    <Input inputMode="decimal" value={b.balance} onChange={(e) => setBank(i, { balance: e.target.value })} placeholder="Saldo R$" aria-label={`Saldo no ${b.name}`} className="tnum" />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={b.card} onChange={(e) => setBank(i, { card: e.target.checked })} className="size-4 accent-[var(--primary)]" /> Tenho cartão de crédito do {b.name}</label>
+                  {b.card && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <Field label="Fecha dia"><Input type="number" min={1} max={31} value={b.closing} onChange={(e) => setBank(i, { closing: e.target.value })} /></Field>
+                      <Field label="Vence dia"><Input type="number" min={1} max={31} value={b.due} onChange={(e) => setBank(i, { due: e.target.value })} /></Field>
+                      <Field label="Limite"><Input inputMode="decimal" value={b.limit} onChange={(e) => setBank(i, { limit: e.target.value })} className="tnum" /></Field>
+                    </div>
+                  )}
                 </div>
               ))}
-              <Button variant="outline" onClick={() => setCards([...cards, { name: '', limit: '', closing: '3', due: '10' }])}><Plus /> Adicionar cartão</Button>
+              {cash && <div className="grid grid-cols-[1fr_140px] items-center gap-2 rounded-xl border p-3"><span className="font-medium">Dinheiro em espécie</span><Input inputMode="decimal" value={cashBal} onChange={(e) => setCashBal(e.target.value)} placeholder="R$" className="tnum" aria-label="Dinheiro em espécie" /></div>}
             </div>
           )}
           {step === 3 && (
             <div className="grid gap-4">
-              <div><h1 className="text-xl font-semibold">Qual é o seu primeiro objetivo?</h1><p className="text-sm text-muted-foreground">Metas ajudam o FINORA a separar dinheiro antes de você gastar.</p></div>
-              <Seg value={goal} onChange={setGoal} className="w-full [&>button]:flex-1" options={[{ value: 'reserva', label: 'Reserva' }, { value: 'outro', label: 'Outro' }, { value: 'nenhum', label: 'Depois' }]} />
-              {goal === 'reserva' && <p className="rounded-xl bg-accent p-4 text-sm text-accent-foreground">Reserva de emergência de <b>{brl(reserveSuggestion)}</b>: cerca de 6 meses de gastos essenciais, estimados em metade da sua renda. Você ajusta depois em Metas.</p>}
-              {goal === 'outro' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Objetivo"><Input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Ex.: Viagem" /></Field>
-                  <Field label="Valor (R$)"><Input inputMode="decimal" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} className="tnum" /></Field>
-                </div>
-              )}
+              <div><h1 className="text-xl font-semibold">Quase lá!</h1><p className="text-sm text-muted-foreground">Dois detalhes opcionais para as contas ficarem mais certas.</p></div>
+              <Field label="Como quer ser chamado?"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
+              <div className="grid grid-cols-[1fr_120px] gap-3">
+                <Field label="Quanto você recebe por mês? (opcional)" hint="Se informar, eu prevejo o salário todo mês."><Input inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} placeholder="R$" className="tnum" /></Field>
+                <Field label="Dia que recebe"><Input type="number" min={1} max={28} value={payDay} onChange={(e) => setPayDay(e.target.value)} /></Field>
+              </div>
             </div>
           )}
-          {err && <p className="mt-4 text-sm text-negative" role="alert">{err}</p>}
-          <div className="mt-6 flex justify-between">
+          <div className="mt-6 flex items-center justify-between gap-2">
             <Button variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}><ArrowLeft /> Voltar</Button>
-            {step < 3 ? <Button onClick={next}>{step === 2 && !cards.length ? 'Pular' : 'Continuar'} <ArrowRight /></Button>
-              : <Button onClick={finish} disabled={busy}><Check /> Concluir</Button>}
+            {step < last ? (
+              <div className="flex gap-2">
+                {step === 2 && <Button variant="ghost" onClick={() => setStep(last)}>Pular</Button>}
+                <Button size="lg" onClick={() => setStep((s) => s + 1)}>Continuar <ArrowRight /></Button>
+              </div>
+            ) : <Button size="lg" onClick={finish} disabled={busy}><Check /> Começar a usar</Button>}
           </div>
         </div>
+        <p className="mt-4 text-center text-xs text-muted-foreground">O FINORA nunca pede a senha do seu banco.</p>
       </div>
     </div>
   )

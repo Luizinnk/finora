@@ -7,9 +7,9 @@ import { uid } from './format'
 
 export const TABLE_KEY: Record<TableName, keyof Omit<DataSet, 'profile'>> = {
   accounts: 'accounts', cards: 'cards', categories: 'categories', goals: 'goals', goal_allocations: 'allocations',
-  transactions: 'transactions', budgets: 'budgets', category_rules: 'rules',
+  transactions: 'transactions', budgets: 'budgets', category_rules: 'rules', debts: 'debts',
 }
-const NUMERIC = ['opening_balance', 'limit_amount', 'target', 'amount', 'monthly_income', 'safety_margin_pct']
+const NUMERIC = ['opening_balance', 'limit_amount', 'target', 'amount', 'monthly_income', 'safety_margin_pct', 'amount_total', 'monthly_payment', 'interest_month']
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const fixNums = <T>(row: any): T => {
   for (const k of NUMERIC) if (k in row && row[k] != null) row[k] = Number(row[k])
@@ -49,15 +49,15 @@ export class SupabaseRepo implements Repo {
       }
       return out.map((r) => fixNums(r))
     }
-    const [{ data: profile, error: pe }, accounts, cards, categories, goals, allocations, transactions, budgets, rules] = await Promise.all([
+    const [{ data: profile, error: pe }, accounts, cards, categories, goals, allocations, transactions, budgets, rules, debts] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', this.userId).maybeSingle(),
-      one('accounts'), one('cards'), one('categories'), one('goals'), one('goal_allocations'), one('transactions'), one('budgets'), one('category_rules', 'updated_at'),
+      one('accounts'), one('cards'), one('categories'), one('goals'), one('goal_allocations'), one('transactions'), one('budgets'), one('category_rules', 'updated_at'), one('debts'),
     ])
     if (pe) throw new Error(errMsg(pe))
     // Sessão de uma conta que não existe mais (ex.: excluída em outro aparelho): volta para o login.
     if (!profile) { await supabase.auth.signOut(); throw new Error(SESSION_GONE) }
     return {
-      profile: fixNums<Profile>(profile), accounts, cards, categories, goals, allocations, budgets, rules,
+      profile: fixNums<Profile>(profile), accounts, cards, categories, goals, allocations, budgets, rules, debts,
       transactions: (transactions as DataSet['transactions']).sort((a, b) => a.date.localeCompare(b.date)),
     } as DataSet
   }
@@ -105,8 +105,19 @@ export class SupabaseRepo implements Repo {
     return fixNums<Profile>(data)
   }
 
+  /** Apaga os comprovantes guardados (o banco não apaga arquivos sozinho). */
+  private async deleteReceipts() {
+    for (;;) {
+      const { data, error } = await supabase.storage.from('comprovantes').list(this.userId, { limit: 100 })
+      if (error || !data?.length) return
+      await supabase.storage.from('comprovantes').remove(data.map((f) => `${this.userId}/${f.name}`))
+      if (data.length < 100) return
+    }
+  }
+
   async deleteAllData() {
-    for (const t of ['transactions', 'goal_allocations', 'budgets', 'category_rules', 'goals', 'cards', 'accounts', 'categories']) {
+    await this.deleteReceipts()
+    for (const t of ['transactions', 'goal_allocations', 'budgets', 'category_rules', 'goals', 'debts', 'cards', 'accounts', 'categories', 'automation_devices', 'notification_events', 'transaction_history']) {
       const { error } = await supabase.from(t).delete().eq('user_id', this.userId)
       if (error) throw new Error(errMsg(error))
     }
@@ -123,6 +134,7 @@ export class SupabaseRepo implements Repo {
   }
 
   async deleteAccount() {
+    await this.deleteReceipts()
     const { error } = await supabase.rpc('delete_my_account')
     if (error) throw new Error(errMsg(error))
     await supabase.auth.signOut()

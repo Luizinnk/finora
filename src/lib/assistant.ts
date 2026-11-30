@@ -3,7 +3,7 @@
 import type { DataSet } from './types'
 import { addMonths, brl, fmtMonth, monthStart, norm, parseMoney, pct, plural, round2, sum, today as todayFn } from './format'
 import {
-  averages, catIndex, categoryTrends, detectRecurring, healthScore, monthMetrics, monthlyCommitments,
+  cardInvoices, averages, catIndex, categoryTrends, detectRecurring, healthScore, monthMetrics, monthlyCommitments,
   projection, safeToSpend, unusualExpenses, budgetRows, balances, goalProgress,
 } from './finance'
 
@@ -11,14 +11,24 @@ export interface Answer { title: string; lines: string[]; premises: string[]; to
 
 export const SUGGESTIONS = [
   'Quanto posso gastar hoje?',
-  'Posso comprar um celular de R$ 2.000?',
-  'Onde estou gastando dinheiro demais?',
-  'Como posso economizar R$ 500 por mês?',
+  'Quanto dinheiro tenho em todos os bancos?',
+  'Quanto gastei com comida neste mês?',
+  'Onde estou gastando demais?',
+  'Posso comprar algo de R$ 500?',
+  'Quanto posso economizar?',
+  'Quais assinaturas estou pagando?',
+  'Como estará meu dinheiro no próximo mês?',
   'Quando conseguirei juntar R$ 10.000?',
   'Como está minha saúde financeira?',
-  'Quanto gastei com alimentação este mês?',
-  'Quais assinaturas eu tenho?',
 ]
+
+/** Palavras do dia a dia → categoria. */
+const SYNONYMS: Record<string, string> = {
+  comida: 'alimentacao', comer: 'alimentacao', lanche: 'alimentacao', restaurante: 'alimentacao', delivery: 'alimentacao',
+  carro: 'transporte', gasolina: 'transporte', combustivel: 'transporte', onibus: 'transporte',
+  remedio: 'saude', farmacia: 'saude', medico: 'saude', casa: 'moradia', aluguel: 'moradia',
+  roupa: 'compras', roupas: 'compras', diversao: 'lazer', viagem: 'lazer', presente: 'presentes', presentes: 'presentes',
+}
 
 const moneyIn = (q: string) => {
   const m = q.match(/r\$\s*([\d.,]+)\s*(mil|k)?|([\d.,]+)\s*(mil|k|reais)/i)
@@ -45,6 +55,48 @@ export function ask(question: string, data: DataSet, t = todayFn()): Answer {
 
   if (noData && !/saude|ajuda/.test(q)) {
     return { title: 'Ainda não tenho dados para responder', tone: 'info', lines: ['Cadastre suas contas e algumas movimentações (ou importe um extrato) para eu calcular com os seus números.'], premises: ['Eu nunca invento valores: tudo vem das suas movimentações.'] }
+  }
+
+  // ----- Quanto tenho em todos os bancos? -----
+  if (/(quanto|qto) (de )?(dinheiro )?(eu )?tenho|todos os bancos|todas as contas|minhas contas|dinheiro (no|nos) banco/.test(q) && !/proximo mes/.test(q)) {
+    const b = balances(data, '9999-12-31', t)
+    const accs = data.accounts.filter((a) => !a.archived)
+    return {
+      title: `Você tem ${brl(b.available)} nas suas contas`, tone: b.available < 0 ? 'bad' : 'info',
+      lines: [
+        ...accs.filter((a) => a.kind !== 'investimento').map((a) => `• ${a.name}: **${brl(b.byAccount.get(a.id) ?? 0)}**`),
+        ...(b.invested ? [`Investido: ${brl(b.invested)} (fora do dinheiro disponível).`] : []),
+        ...(b.cardDebt ? [`Cartões em aberto: ${brl(b.cardDebt)} (ainda vai sair das contas).`] : []),
+      ],
+      premises: ['Saldo = saldo inicial de cada conta + tudo que já foi pago ou recebido nela.', 'Limite de cartão não é dinheiro disponível.'],
+    }
+  }
+
+  // ----- Como estará meu dinheiro no próximo mês? -----
+  if (/proximo mes|mes que vem/.test(q)) {
+    const p = projection(data, t)
+    const next = monthStart(addMonths(monthStart(t), 1)), end = addMonths(next, 1)
+    let ins = 0, outs = 0
+    for (const x of data.transactions) {
+      if (x.date < next || x.date >= end || x.status === 'pago') continue
+      if (x.type === 'receita' && !x.card_id) ins += x.amount
+      else if (x.type === 'despesa' && !x.card_id) outs += x.amount
+    }
+    let invoices = 0
+    for (const c of data.cards) for (const inv of cardInvoicesFor(c, data, t)) if (inv.due >= next && inv.due < end) invoices += inv.remaining > 0 ? inv.remaining : inv.total
+    const days = 30
+    const everyday = round2(p.pace * days)
+    const final = round2(p.end + ins - outs - invoices - everyday)
+    return {
+      title: `No fim do próximo mês: cerca de ${brl(final)}`, tone: final < 0 ? 'bad' : final < everyday ? 'warn' : 'good',
+      lines: [
+        `Começa com o que deve sobrar neste mês: **${brl(p.end)}**.`,
+        `Entra o que já está previsto: **+${brl(ins)}**.`,
+        `Sai: contas e parcelas previstas **−${brl(outs)}**, faturas **−${brl(invoices)}** e o dia a dia **−${brl(everyday)}**.`,
+        final < 0 ? 'Se nada mudar, vai faltar dinheiro. Vale cortar gastos variáveis ou adiar compras.' : 'Se o ritmo continuar, você fecha o próximo mês no azul.',
+      ],
+      premises: [`Dia a dia: ${brl(p.pace)}/dia (média dos últimos 60 dias).`, 'Só conta receitas que já estão cadastradas; nada é garantido.', 'Faturas: valor que vence no próximo mês.'],
+    }
   }
 
   // ----- Quanto posso gastar? -----
@@ -190,7 +242,8 @@ export function ask(question: string, data: DataSet, t = todayFn()): Answer {
     const lastMonth = /mes passado|ultimo mes/.test(q)
     const month = lastMonth ? monthStart(addMonths(t, -1)) : monthStart(t)
     const end = addMonths(month, 1)
-    const words = q.replace(/quanto|eu|gastei|gasto|com|de|em|no|na|este|esse|mes|passado|ultimo|foi|o|a/g, ' ').trim().split(/\s+/).filter((w) => w.length > 2)
+    const words = q.replace(/\b(quanto|eu|gastei|gasto|gastos|com|de|do|da|em|no|na|neste|nesse|este|esse|mes|passado|ultimo|foi|o|a|os|as|ate|agora|hoje)\b/g, ' ')
+      .trim().split(/\s+/).filter((w) => w.length > 2).map((w) => SYNONYMS[w] ?? w)
     const match = data.transactions.filter((x) => x.type === 'despesa' && x.date >= month && x.date < end && x.status !== 'previsto' && words.some((w) => norm(x.description).includes(w) || norm(idx.root(x.category_id)?.name).includes(w) || norm(idx.byId.get(x.category_id ?? '')?.name).includes(w)))
     const total = sum(match.map((x) => x.amount))
     return {
@@ -239,3 +292,5 @@ export function monthSummary(data: DataSet, t = todayFn()): string[] {
   if (p.end < 0) out.push(`No ritmo atual, o saldo pode ficar negativo (${brl(p.end)}) no fim do mês.`)
   return out
 }
+
+const cardInvoicesFor = (c: DataSet['cards'][number], data: DataSet, t: string) => cardInvoices(c, data.transactions, t)

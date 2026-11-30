@@ -28,6 +28,16 @@ function AnswerCard({ a, hidden }: { a: Answer; hidden: boolean }) {
 }
 
 export function Assistant() {
+  return (
+    <>
+      <PageHeader title="Assistente financeiro" subtitle="Respostas calculadas com os seus dados reais, sempre com as premissas. Nada é inventado." />
+      <AssistantChat />
+    </>
+  )
+}
+
+/** A conversa em si: usada na página e na janela que abre de qualquer tela. */
+export function AssistantChat({ compact }: { compact?: boolean }) {
   const { data, hidden } = useData()
   const [q, setQ] = useState('')
   const [chat, setChat] = useState<{ q: string; a: Answer }[]>([])
@@ -41,7 +51,6 @@ export function Assistant() {
   }
   return (
     <>
-      <PageHeader title="Assistente financeiro" subtitle="Respostas calculadas com os seus dados reais, sempre com as premissas. Nada é inventado." />
       {!chat.length && (
         <div className="mb-6 rounded-2xl border bg-gradient-to-br from-accent/70 to-card p-5">
           <p className="flex items-center gap-2 font-medium"><Sparkles className="size-4 text-primary" /> Pergunte, por exemplo:</p>
@@ -57,7 +66,7 @@ export function Assistant() {
         ))}
         <div ref={end} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(q) }} className="sticky bottom-20 mt-6 flex gap-2 rounded-2xl border bg-background/95 p-2 shadow-sm backdrop-blur md:bottom-4">
+      <form onSubmit={(e) => { e.preventDefault(); send(q) }} className={cn('sticky mt-6 flex gap-2 rounded-2xl border bg-background/95 p-2 shadow-sm backdrop-blur', compact ? 'bottom-0' : 'bottom-20 md:bottom-4')}>
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex.: Posso comprar um celular de R$ 2.000 em 10x?" className="border-0 shadow-none focus-visible:ring-0" aria-label="Pergunta" />
         <Button type="submit" size="icon" disabled={!q.trim()} aria-label="Enviar"><Send /></Button>
       </form>

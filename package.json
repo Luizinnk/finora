@@ -10,11 +10,13 @@
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d dist --nojekyll",
     "perfil": "node scripts/gerar-perfil.mjs",
-    "lembretes": "rolldown scripts/lembretes-entrada.ts --format esm --file supabase/functions/lembretes/regras.js --banner '// GERADO por npm run lembretes a partir de src/lib (nao edite a mao).'"
+    "lembretes": "rolldown scripts/lembretes-entrada.ts --format esm --file supabase/functions/lembretes/regras.js --banner '// GERADO por npm run lembretes a partir de src/lib (nao edite a mao).'",
+    "test": "vitest run",
+    "automacao": "rolldown scripts/automacao-entrada.ts --format esm --file supabase/functions/registro-automatico/nucleo.js --banner '// GERADO por npm run automacao a partir de src/lib (nao edite a mao).'"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.5",
     "class-variance-authority": "^0.7.1",
@@ -41,6 +43,7 @@
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

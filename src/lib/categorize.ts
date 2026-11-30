@@ -51,6 +51,34 @@ const KEYWORDS: [string, string][] = [
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const RX = KEYWORDS.map(([path, words]) => [path, new RegExp(` (${words.split('|').map(escRe).join('|')}) `)] as const)
 
+/** Regras criadas por você: padrão "*termo*" = a descrição contém o termo. */
+export const isContainsRule = (p: string) => p.length > 2 && p.startsWith('*') && p.endsWith('*')
+export const containsTerm = (p: string) => norm(p.slice(1, -1))
+export const containsPattern = (term: string) => `*${norm(term)}*`
+
+/**
+ * Entende frases como "Sempre que eu comprar no iFood, colocar na categoria Alimentação".
+ * Devolve o termo e a categoria encontrada (ou o nome que não achou, para avisar).
+ */
+export function parseRuleSentence(text: string, categories: Category[]): { term: string; categoryId: string | null; categoryName: string } | null {
+  const t = text.trim().replace(/[“”"]/g, '')
+  const m = t.match(/(?:sempre que|quando|toda vez que)\s+(?:eu\s+)?(?:comprar|gastar|pagar|receber|aparecer|tiver|vier|for|a descri[cç][aã]o (?:tiver|contiver|for))?\s*(?:no|na|nos|nas|em|de|do|da|com|o|a)?\s+(.+?)\s*[,;]?\s+(?:colocar|coloque|categorizar|categorize|classificar|classifique|marcar|marque|p[oô]r|ponha|mandar|mande|vai)\s+(?:sempre\s+)?(?:na|no|em|como|para|pra)?\s*(?:a\s+)?(?:categoria\s+)?(.+?)[.!]?$/i)
+  if (!m) return null
+  const term = m[1].replace(/^(o|a|os|as)\s+/i, '').trim()
+  const wanted = norm(m[2]).replace(/^(categoria|a|o)\s+/, '')
+  if (!term || !wanted) return null
+  const byName = (c: Category) => norm(c.name) === wanted
+  const roots = categories.filter((c) => !c.parent_id)
+  let cat = categories.find((c) => c.parent_id && byName(c)) ?? roots.find(byName) ?? null
+  if (!cat && wanted.includes(' ')) {
+    const [p, ...rest] = wanted.split(/\s*(?:›|>|\/|-)\s*|\s+/)
+    const root = roots.find((c) => norm(c.name) === p)
+    cat = (root && categories.find((c) => c.parent_id === root.id && norm(c.name) === rest.join(' '))) || root || null
+  }
+  if (!cat) cat = roots.find((c) => norm(c.name).startsWith(wanted) || wanted.startsWith(norm(c.name))) ?? null
+  return { term, categoryId: cat?.id ?? null, categoryName: cat?.name ?? m[2].trim() }
+}
+
 /** Chave usada para aprender: as duas primeiras palavras, sem números. */
 export const ruleKey = (desc: string) => norm(desc).replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ')
 
@@ -77,7 +105,11 @@ export function suggestCategory(desc: string, type: TxType, data: Pick<DataSet, 
     const root = c.parent_id ? byId.get(c.parent_id) : c
     return (type === 'receita') === (root?.kind === 'receita')
   }
-  // 1) regras aprendidas
+  // 1) suas regras ("sempre que tiver X → categoria"), da mais específica para a mais geral
+  const contains = data.rules.filter((r) => isContainsRule(r.pattern) && fits(r.category_id) && ` ${k} `.includes(` ${containsTerm(r.pattern)} `))
+    .sort((a, b) => containsTerm(b.pattern).length - containsTerm(a.pattern).length)[0]
+  if (contains) return contains.category_id
+  // 2) regras aprendidas com as suas correções
   const key = ruleKey(desc)
   const rule = data.rules.filter((r) => r.pattern === key && fits(r.category_id)).sort((a, b) => b.hits - a.hits)[0]
   if (rule) return rule.category_id

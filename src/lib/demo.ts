@@ -1,5 +1,5 @@
 // Dados fictícios do modo demonstração (nunca vão para a sua conta).
-import type { Account, Budget, Card, Category, DataSet, Goal, GoalAllocation, Tx } from './types'
+import type { Account, Budget, Card, Category, DataSet, Goal, GoalAllocation, Tx, Debt } from './types'
 import { addMonths, daysIn, monthStart, parts, today as todayFn, uid, ymd } from './format'
 import { DEFAULT_CATEGORIES } from './defaults'
 import { buildTransactions, type TxInput } from './txbuild'
@@ -64,6 +64,15 @@ export function buildDemo(t = todayFn()): DataSet {
   add({ type: 'despesa', description: 'Notebook Dell', amount: 3600, date: day(monthStart(addMonths(t, -2)), 20), category_id: cat('Compras › Eletrônicos'), card_id: card.id, installments: 10 })
   // gasto fora do padrão neste mês
   add({ type: 'despesa', description: 'Mercado do mês (estoque)', amount: 980, date: day(monthStart(t), Math.min(2, parts(t).d)), category_id: cat('Mercado'), payment_method: 'debito' })
+  // dívida com parcelas já pagas
+  const debt: Debt = { id: uid(), name: 'Empréstimo pessoal', creditor: 'Banco', kind: 'emprestimo', amount_total: 6000, monthly_payment: 540, interest_month: 2.1, due_day: 15, started_on: day(monthStart(addMonths(t, -4)), 15), archived: false }
+  for (let i = 4; i >= 1; i--) {
+    const d = day(monthStart(addMonths(t, -i + 1)), 15)
+    if (d <= t) add({ type: 'despesa', description: 'Parcela empréstimo pessoal', amount: 540, date: d, category_id: cat('Dívidas › Empréstimo'), payment_method: 'boleto', debt_id: debt.id })
+  }
+  // registros automáticos (um precisa de revisão)
+  add({ type: 'despesa', description: 'Pix enviado para João', amount: 45, date: t, time: '12:41:00', category_id: null, source: 'notificacao', needs_review: true, review_reason: 'Categoria desconhecida' })
+  add({ type: 'despesa', description: 'Padaria Pão Quente', amount: 18.5, date: t, time: '08:12:00', category_id: cat('Alimentação › Café e lanches'), payment_method: 'debito', source: 'notificacao' })
   // gastos programados (datas futuras)
   const natal = parts(t).m === 11 && parts(t).d > 25 ? ymd(parts(t).y + 1, 11, 25) : ymd(parts(t).y, 11, 25)
   add({ type: 'despesa', description: 'Presentes de Natal da família', amount: 600, date: natal, category_id: cat('Presentes › Natal'), status: 'previsto' })
@@ -102,6 +111,6 @@ export function buildDemo(t = todayFn()): DataSet {
       budget_split: { essencial: 50, estilo: 30, poupanca: 20 }, settings: {}, onboarded: true,
     },
     accounts: [conta, carteira, invest], cards: [card], categories, goals: [reserva, viagem], allocations,
-    transactions: txs.sort((a, b) => a.date.localeCompare(b.date)), budgets, rules: [],
+    transactions: txs.sort((a, b) => a.date.localeCompare(b.date)), budgets, rules: [], debts: [debt],
   }
 }

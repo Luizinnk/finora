@@ -44,7 +44,7 @@ export function Investments() {
       <PageHeader title="Investimentos e patrimônio" subtitle="Acompanhamento a partir das suas contas de investimento." />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Total investido</p><Money value={b.invested} className="text-xl font-semibold" /></div>
-        <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Patrimônio líquido</p><Money value={b.netWorth} className="text-xl font-semibold" /></div>
+        <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Tudo o que você tem</p><Money value={b.netWorth} className="text-xl font-semibold" /></div>
         <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Aportes (12 meses)</p><Money value={months.reduce((s, m) => s + m.income, 0)} className="text-xl font-semibold" /></div>
         <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Rendimentos registrados (12 meses)</p><Money value={rendimentos} className="text-xl font-semibold" /></div>
       </div>
@@ -75,7 +75,7 @@ export function Investments() {
             )
           })}
         </div>
-        <p className="mt-3 flex gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" />Projeção, não resultado real: considera taxa constante, sem impostos nem inflação. Cotações e rentabilidade em tempo real dependem de uma fonte de dados confiável integrada, que ainda não está ativa. Não é recomendação de investimento.</p>
+        <p className="mt-3 flex gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" />Simulação, não resultado real: considera taxa constante, sem impostos nem inflação. Cotações e rentabilidade em tempo real dependem de uma fonte de dados confiável integrada, que ainda não está ativa. Não é recomendação de investimento.</p>
       </Panel>
     </>
   )
