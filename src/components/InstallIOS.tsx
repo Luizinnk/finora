@@ -14,7 +14,8 @@ function Steps() {
     <>
       <a href={PROFILE_URL} className={cn(buttonVariants({ size: 'lg' }), 'w-full')}><Download /> Baixar o FINORA para o iPhone</a>
       <ol className="mt-3 grid list-decimal gap-1.5 pl-5 text-sm text-muted-foreground">
-        <li>Abra este site no <b className="text-foreground">Safari</b> e toque no botão acima. Depois toque em <b className="text-foreground">Permitir</b>.</li>
+        <li>Abra este site no <b className="text-foreground">Safari</b> e toque no botão acima. Se aparecer <b className="text-foreground">Permitir</b> ou <b className="text-foreground">Baixar</b>, toque nele.</li>
+        <li>Se o iPhone só baixou o arquivo: toque na setinha de downloads do Safari (ou abra o app Arquivos › Transferências) e toque em <b className="text-foreground">FINORA.mobileconfig</b>. Vai aparecer “Perfil transferido”.</li>
         <li>Abra o app <b className="text-foreground">Ajustes</b> e toque em <b className="text-foreground">Perfil Transferido</b>, logo no topo.</li>
         <li>Toque em <b className="text-foreground">Instalar</b> (no canto de cima), digite o código do iPhone e toque em Instalar de novo.</li>
         <li>Pronto: o ícone do FINORA aparece na tela de início e abre em tela cheia, como um app.</li>
