@@ -45,7 +45,7 @@ export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ kind: 'err' | 'ok'; text: string } | null>(() => (linkProblem === undefined ? (linkProblem = readLinkProblem()) : linkProblem))
+  const [msg, setMsg] = useState<{ kind: 'err' | 'ok'; text: string; reset?: boolean } | null>(() => (linkProblem === undefined ? (linkProblem = readLinkProblem()) : linkProblem))
   useEffect(() => { linkProblem = null }, []) // o aviso do link aparece uma vez só
   const redirect = `${location.origin}${location.pathname}`
 
@@ -70,7 +70,9 @@ export function Login() {
         if (!data.session) setMsg({ kind: 'ok', text: `Enviamos um link de confirmação para ${email}. Toque no link e depois volte aqui e entre com sua senha. Se o link abrir uma página que não carrega, tudo bem: a conta fica confirmada do mesmo jeito.` })
       }
     } catch (e) {
-      setMsg({ kind: 'err', text: translate((e as Error).message) })
+      const m = (e as Error).message
+      // senha errada: oferece o link de nova senha ali mesmo
+      setMsg({ kind: 'err', text: translate(m), reset: tab === 'entrar' && /invalid login/i.test(m) })
     } finally { setBusy(false) }
   }
   const forgot = async () => {
@@ -99,9 +101,15 @@ export function Login() {
               <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={tab === 'entrar' ? 'current-password' : 'new-password'} required />
             </Field>
             {msg && (
-              <p role="alert" className={`flex gap-2 rounded-lg p-3 text-sm ${msg.kind === 'err' ? 'bg-destructive/10 text-negative' : 'bg-accent text-accent-foreground'}`}>
-                {msg.kind === 'ok' && <MailCheck className="mt-0.5 size-4 shrink-0" />}{msg.text}
-              </p>
+              <div role="alert" className={`grid gap-2 rounded-lg p-3 text-sm ${msg.kind === 'err' ? 'bg-destructive/10 text-negative' : 'bg-accent text-accent-foreground'}`}>
+                <p className="flex gap-2">{msg.kind === 'ok' && <MailCheck className="mt-0.5 size-4 shrink-0" />}{msg.text}</p>
+                {msg.reset && (
+                  <>
+                    <p className="text-foreground">Não lembra a senha? Receba um link no seu e-mail para criar uma nova. Seus dados continuam guardados.</p>
+                    <Button type="button" variant="outline" className="text-foreground" onClick={forgot} disabled={busy}>Enviar link para criar nova senha</Button>
+                  </>
+                )}
+              </div>
             )}
             <Button type="submit" size="lg" disabled={busy}>{tab === 'entrar' ? 'Entrar' : 'Criar conta'}</Button>
             {tab === 'entrar' && <button type="button" onClick={forgot} disabled={busy} className="text-sm text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50">Esqueci minha senha</button>}
