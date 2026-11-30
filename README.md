@@ -30,7 +30,12 @@ Funciona no computador e no celular (PWA instalável), com login, banco de dados
 - **Metas:** com reserva virtual de dinheiro e contribuição mensal sugerida.
 - **Assinaturas e recorrentes:** detecção automática, reajustes e simulação de cancelamento. O FINORA nunca cancela nada sozinho.
 - **Investimentos:** distribuição, aportes e simulador de juros compostos (projeção, não resultado real).
-- **Calendário financeiro**, **relatórios** semanais, mensais e anuais (PDF, Excel e CSV) e **avisos** configuráveis.
+- **Calendário financeiro** e **relatórios** semanais, mensais e anuais (PDF, Excel e CSV).
+- **Lembretes no aparelho, mesmo com o app fechado** (push), todo dia às 9h de Brasília:
+  - contas e faturas: 3 dias antes, na véspera, no dia e quando atrasam;
+  - orçamento em 80% ou estourado, assinatura mais cara, saldo projetado negativo, meta quase atingida e relatório do mês;
+  - cada tipo pode ser ligado ou desligado em Configurações › Notificações. No iPhone, exige o FINORA instalado na tela de início (iOS 16.4+).
+- **Instalação no iPhone** por perfil (`public/FINORA.mobileconfig`, gerado com `npm run perfil`) ou por Compartilhar › Adicionar à Tela de Início.
 - **Assistente:** responde com os seus dados reais e mostra as premissas, sem inventar. Exemplos:
   - "Quanto posso gastar hoje?"
   - "Posso comprar um celular de R$ 2.000?"
@@ -46,7 +51,7 @@ Esses itens dependem de contratação ou configuração externa, e nada é simul
 |---|---|
 | Open Finance (sincronizar bancos) | Contratar um provedor autorizado (ex.: Pluggy, Belvo) e guardar as credenciais no servidor |
 | IA generativa (respostas livres, leitura de comprovantes) | Chave de API guardada em um segredo do Supabase (Edge Function) |
-| Notificações com o app fechado, fechamento mensal e relatórios por e-mail | Tarefas agendadas no servidor (Edge Functions + agendador) |
+| Relatórios por e-mail | Um provedor de e-mail próprio (SMTP) |
 | Cotações de investimentos | Fonte de dados confiável integrada |
 | Dívidas e financiamentos | Próxima etapa (tabela e telas próprias) |
 
@@ -64,6 +69,16 @@ React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui (Base UI), Lucide, Rechart
   - o pagamento da fatura é um "pagamento_fatura", que sai da conta e abate a fatura sem virar despesa;
   - transferências entre contas próprias são neutras;
   - situação de cada movimentação: `pago`, `pendente` (confirmado) ou `previsto` (estimativa).
+
+## Lembretes (servidor)
+
+- `supabase/functions/lembretes`: função que calcula os avisos com as mesmas regras do app e envia o push.
+  - As regras vêm de `src/lib/alerts.ts`. Depois de mudar essas regras, rode `npm run lembretes` e publique a função de novo.
+- Agendamento: `pg_cron` chama a função todo dia às 12h UTC (9h em Brasília).
+- Segurança:
+  - a chave privada do push e o segredo do agendador ficam no **Vault** do Supabase;
+  - a função só aceita o agendador (segredo) ou o próprio usuário logado (para o teste).
+- Tabelas: `push_subscriptions` (aparelhos) e `push_log` (o que já foi avisado, para não repetir).
 
 ## Rodar localmente
 

@@ -30,7 +30,10 @@ export default defineConfig({
         ],
       },
       // o perfil do iPhone precisa vir da rede (não pode ser trocado pela página do app)
-      workbox: { navigateFallback: '/finora/index.html', navigateFallbackDenylist: [/\.mobileconfig$/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: {
+        navigateFallback: '/finora/index.html', navigateFallbackDenylist: [/\.mobileconfig$/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        importScripts: ['push-sw.js'], // lembretes do servidor (push)
+      },
     }),
   ],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },

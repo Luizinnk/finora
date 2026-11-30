@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import { translate } from '@/pages/Login'
-import { InstallIOS, isStandalone } from '@/components/InstallIOS'
+import { InstallIOS, isIOS, isStandalone } from '@/components/InstallIOS'
+import { disablePush, enablePush, pushActive, pushSupported, testPush } from '@/lib/push'
 import { useTheme } from '@/lib/theme'
 import { DEFAULT_NOTIFY } from '@/lib/defaults'
 import { KIND_LABEL, type CatKind, type NotifyPrefs } from '@/lib/types'
@@ -38,13 +39,6 @@ export function Settings() {
     try { await saveProfile({ display_name: name.trim() || null, monthly_income: inc, income_type: incomeType, safety_margin_pct: m, emergency_months: e }); toast.success('Perfil salvo.') } catch (er) { fail(er) }
   }
   const setNotify = (k: keyof NotifyPrefs, v: boolean) => saveProfile({ settings: { ...p.settings, notify: { ...notify, [k]: v } } }).catch(fail)
-  const enableSystem = async () => {
-    if (!('Notification' in window)) return toast.error('Este navegador não mostra notificações. No iPhone, instale o FINORA na tela de início (iOS 16.4+).')
-    const perm = await Notification.requestPermission()
-    if (perm !== 'granted') return toast.error('Permissão negada. Libere nas configurações do navegador.')
-    await saveProfile({ settings: { ...p.settings, systemNotifications: true } }).catch(fail)
-    toast.success('Notificações ativadas neste aparelho.')
-  }
   const exportAll = () => {
     const blob = new Blob([JSON.stringify({ app: 'FINORA', exportedAt: new Date().toISOString(), ...data }, null, 2)], { type: 'application/json' })
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `finora-meus-dados-${today()}.json`; a.click()
@@ -100,8 +94,7 @@ export function Settings() {
               <li key={k} className="flex items-center justify-between text-sm"><span>{NOTIFY_LABEL[k]}</span><Switch checked={notify[k]} onCheckedChange={(v: boolean) => setNotify(k, v)} aria-label={NOTIFY_LABEL[k]} /></li>
             ))}
           </ul>
-          <Button variant="outline" className="mt-4" onClick={enableSystem}>{p.settings.systemNotifications ? 'Notificações do aparelho ativas ✓' : 'Ativar notificações do aparelho'}</Button>
-          <p className="mt-2 text-xs text-muted-foreground">Os avisos aparecem no sino do topo e, com permissão, como notificação quando o FINORA está aberto. Envio com o app fechado exige uma tarefa agendada no servidor (próxima etapa).</p>
+          <PushControls demo={mode === 'demo'} onEnabled={() => saveProfile({ settings: { ...p.settings, systemNotifications: true } }).catch(fail)} />
         </Panel>
         <Panel title="Categorias">
           <ul className="grid max-h-72 gap-1 overflow-y-auto pr-1 text-sm">
@@ -149,6 +142,37 @@ export function Settings() {
           <p className="mt-3 text-xs text-muted-foreground">Seus dados ficam no banco do FINORA (Supabase, região São Paulo), isolados por usuário. O FINORA não vende nem compartilha dados e nunca pede a senha do seu banco. Para ter uma cópia sua, use “Exportar todos os meus dados” de vez em quando (o plano gratuito do Supabase não inclui backups automáticos para download).</p>
         </Panel>
       </div>
+    </>
+  )
+}
+
+/** Lembretes no aparelho, mesmo com o app fechado (push do servidor, todo dia às 9h). */
+function PushControls({ demo, onEnabled }: { demo: boolean; onEnabled: () => void }) {
+  const [active, setActive] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { pushActive().then(setActive).catch(() => setActive(false)) }, [])
+  const run = async (fn: () => Promise<void>, ok: string) => {
+    setBusy(true)
+    try { await fn(); toast.success(ok) } catch (e) { fail(e) } finally { setBusy(false); setActive(await pushActive().catch(() => false)) }
+  }
+  const info = <p className="mt-2 text-xs text-muted-foreground">Todo dia às 9h chegam as contas e faturas que vencem (3 dias antes, na véspera e no dia) e os avisos marcados acima, mesmo com o FINORA fechado. Eles também aparecem no sino do topo.</p>
+  if (demo) return <p className="mt-4 text-sm text-muted-foreground">Os lembretes no aparelho funcionam com a sua conta (fora do modo demonstração).</p>
+  if (isIOS() && !isStandalone()) return <p className="mt-4 rounded-lg bg-accent p-3 text-sm text-accent-foreground">No iPhone, os lembretes só funcionam com o FINORA instalado na tela de início. Instale (veja “Instalar no iPhone ou iPad”), abra pelo ícone e ative aqui.</p>
+  if (!pushSupported()) return <p className="mt-4 text-sm text-muted-foreground">Este navegador não recebe notificações. Use o Chrome, Edge, Firefox ou o FINORA instalado no iPhone (iOS 16.4 ou mais novo).</p>
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {active ? (
+          <>
+            <Button variant="outline" disabled={busy} onClick={() => run(testPush, 'Teste enviado. A notificação chega em alguns segundos.')}>Enviar notificação de teste</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => run(disablePush, 'Lembretes desativados neste aparelho.')}>Desativar</Button>
+          </>
+        ) : (
+          <Button disabled={busy || active === null} onClick={() => run(async () => { await enablePush(); onEnabled(); await testPush().catch(() => {}) }, 'Lembretes ativados neste aparelho.')}>Ativar lembretes neste aparelho</Button>
+        )}
+      </div>
+      {active && <p className="mt-2 text-sm font-medium text-positive">Lembretes ativos neste aparelho ✓</p>}
+      {info}
     </>
   )
 }

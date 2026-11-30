@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d dist --nojekyll",
-    "perfil": "node scripts/gerar-perfil.mjs"
+    "perfil": "node scripts/gerar-perfil.mjs",
+    "lembretes": "rolldown scripts/lembretes-entrada.ts --format esm --file supabase/functions/lembretes/regras.js --banner '// GERADO por npm run lembretes a partir de src/lib (nao edite a mao).'"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

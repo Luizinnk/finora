@@ -4,7 +4,7 @@ import { DEFAULT_NOTIFY } from './defaults'
 import { addDays, addMonths, brl, diffDays, fmtMonth, parts, today as todayFn } from './format'
 import { budgetRows, cardInvoices, detectRecurring, goalProgress, projection } from './finance'
 
-export interface Alert { id: string; kind: keyof NotifyPrefs; title: string; text: string; to: string; level: 'alta' | 'media' | 'info' }
+export interface Alert { id: string; kind: keyof NotifyPrefs; title: string; text: string; to: string; level: 'alta' | 'media' | 'info'; due?: string }
 
 export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
   const prefs: NotifyPrefs = { ...DEFAULT_NOTIFY, ...data.profile.settings.notify }
@@ -13,15 +13,15 @@ export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
     for (const x of data.transactions) {
       if (x.type !== 'despesa' || x.status === 'pago' || x.card_id) continue
       const n = diffDays(t, x.date)
-      if (n < -30 || n > 1) continue
-      out.push({ id: `conta:${x.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/calendario',
-        title: n < 0 ? `${x.description} está atrasada` : n === 0 ? `${x.description} vence hoje` : `${x.description} vence amanhã`, text: brl(x.amount) })
+      if (n < -30 || n > 3) continue
+      out.push({ id: `conta:${x.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/calendario', due: x.date,
+        title: n < 0 ? `${x.description} está atrasada` : n === 0 ? `${x.description} vence hoje` : n === 1 ? `${x.description} vence amanhã` : `${x.description} vence em ${n} dias`, text: brl(x.amount) })
     }
     for (const c of data.cards) for (const inv of cardInvoices(c, data.transactions, t)) {
       if (inv.remaining <= 0) continue
       const n = diffDays(t, inv.due)
-      if (n < -30 || n > 2) continue
-      out.push({ id: `fatura:${c.id}:${inv.month}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/contas',
+      if (n < -30 || n > 3) continue
+      out.push({ id: `fatura:${c.id}:${inv.month}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/contas', due: inv.due,
         title: n < 0 ? `Fatura do ${c.name} vencida` : n === 0 ? `Fatura do ${c.name} vence hoje` : n === 1 ? `Sua fatura do ${c.name} vence amanhã` : `Fatura do ${c.name} vence em ${n} dias`, text: brl(inv.remaining) })
     }
   }
@@ -66,6 +66,8 @@ export async function notifySystem(alerts: Alert[], enabled: boolean) {
   try { log = JSON.parse(localStorage.getItem(LOG) || '{}') } catch { log = {} }
   const fresh = alerts.filter((a) => a.level !== 'info' && !log[a.id]).slice(0, 2)
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+  // com os lembretes do servidor (push) ativos neste aparelho, eles já avisam: não repete aqui
+  if (reg && 'pushManager' in reg && await reg.pushManager.getSubscription().catch(() => null)) return
   for (const a of fresh) {
     try {
       if (reg) await reg.showNotification(a.title, { body: a.text, tag: a.id, icon: 'icon-192.png' })
