@@ -1,0 +1,79 @@
+// Notificações inteligentes: poucas, úteis e configuráveis.
+import type { DataSet, NotifyPrefs } from './types'
+import { DEFAULT_NOTIFY } from './defaults'
+import { addDays, addMonths, brl, diffDays, fmtMonth, parts, today as todayFn } from './format'
+import { budgetRows, cardInvoices, detectRecurring, goalProgress, projection } from './finance'
+
+export interface Alert { id: string; kind: keyof NotifyPrefs; title: string; text: string; to: string; level: 'alta' | 'media' | 'info' }
+
+export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
+  const prefs: NotifyPrefs = { ...DEFAULT_NOTIFY, ...data.profile.settings.notify }
+  const out: Alert[] = []
+  if (prefs.bills) {
+    for (const x of data.transactions) {
+      if (x.type !== 'despesa' || x.status === 'pago' || x.card_id) continue
+      const n = diffDays(t, x.date)
+      if (n < -30 || n > 1) continue
+      out.push({ id: `conta:${x.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/calendario',
+        title: n < 0 ? `${x.description} está atrasada` : n === 0 ? `${x.description} vence hoje` : `${x.description} vence amanhã`, text: brl(x.amount) })
+    }
+    for (const c of data.cards) for (const inv of cardInvoices(c, data.transactions, t)) {
+      if (inv.remaining <= 0) continue
+      const n = diffDays(t, inv.due)
+      if (n < -30 || n > 2) continue
+      out.push({ id: `fatura:${c.id}:${inv.month}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/contas',
+        title: n < 0 ? `Fatura do ${c.name} vencida` : n === 0 ? `Fatura do ${c.name} vence hoje` : n === 1 ? `Sua fatura do ${c.name} vence amanhã` : `Fatura do ${c.name} vence em ${n} dias`, text: brl(inv.remaining) })
+    }
+  }
+  if (prefs.budget) {
+    for (const r of budgetRows(data, t)) {
+      if (!r.budget || r.pct < 0.8) continue
+      out.push({ id: `orc:${r.cat.id}:${r.pct > 1 ? 'estourou' : '80'}:${t.slice(0, 7)}`, kind: 'budget', level: r.pct > 1 ? 'alta' : 'media', to: '/orcamentos',
+        title: r.pct > 1 ? `${r.cat.name} passou do orçamento` : `Você atingiu ${Math.round(r.pct * 100)}% do orçamento de ${r.cat.name.toLowerCase()}`,
+        text: `${brl(r.spent)} de ${brl(r.budget)}` })
+    }
+  }
+  if (prefs.subscriptions) {
+    for (const r of detectRecurring(data, t)) {
+      if (!r.priceChanged || r.previous == null || r.amount <= r.previous || diffDays(r.last.date, t) > 35) continue
+      out.push({ id: `assin:${r.key}:${r.amount}`, kind: 'subscriptions', level: 'media', to: '/assinaturas', title: `${r.name} ficou mais cara`, text: `${brl(r.previous)} → ${brl(r.amount)} por mês` })
+    }
+  }
+  if (prefs.projection) {
+    const p = projection(data, t)
+    if (p.min.balance < 0) out.push({ id: `proj:${t.slice(0, 7)}`, kind: 'projection', level: 'alta', to: '/gastar', title: 'Seu saldo projetado pode ficar negativo', text: `Por volta do dia ${parts(p.min.date).d}: ${brl(p.min.balance)}` })
+  }
+  if (prefs.goals) {
+    for (const g of data.goals) {
+      if (g.archived) continue
+      const gp = goalProgress(g, data.allocations, t)
+      if (!gp.done && gp.pct >= 0.9) out.push({ id: `meta:${g.id}:90`, kind: 'goals', level: 'info', to: '/metas', title: `Você está perto de atingir “${g.name}”`, text: `Faltam ${brl(gp.left)}` })
+    }
+  }
+  if (prefs.reports && parts(t).d <= 3 && data.transactions.some((x) => x.date.startsWith(addMonths(t, -1).slice(0, 7)))) {
+    out.push({ id: `rel:${addMonths(t, -1).slice(0, 7)}`, kind: 'reports', level: 'info', to: '/relatorios', title: 'Seu relatório financeiro mensal está disponível', text: fmtMonth(addMonths(t, -1)) })
+  }
+  const rank = { alta: 0, media: 1, info: 2 }
+  return out.sort((a, b) => rank[a.level] - rank[b.level])
+}
+
+const LOG = 'finora:notificados'
+/** Notificação do sistema quando o app está aberto (no máximo 2 por vez, sem repetir no dia). */
+export async function notifySystem(alerts: Alert[], enabled: boolean) {
+  if (!enabled || !('Notification' in window) || Notification.permission !== 'granted') return
+  const t = todayFn()
+  let log: Record<string, string> = {}
+  try { log = JSON.parse(localStorage.getItem(LOG) || '{}') } catch { log = {} }
+  const fresh = alerts.filter((a) => a.level !== 'info' && !log[a.id]).slice(0, 2)
+  const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+  for (const a of fresh) {
+    try {
+      if (reg) await reg.showNotification(a.title, { body: a.text, tag: a.id, icon: 'icon-192.png' })
+      else new Notification(a.title, { body: a.text, tag: a.id })
+      log[a.id] = t
+    } catch { /* sem permissão */ }
+  }
+  const old = addDays(t, -60)
+  for (const k of Object.keys(log)) if (log[k] < old) delete log[k]
+  localStorage.setItem(LOG, JSON.stringify(log))
+}
