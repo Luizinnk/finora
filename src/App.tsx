@@ -5,7 +5,7 @@ import { AppShell } from '@/components/AppShell'
 import { Mark } from '@/components/Logo'
 import { Spinner } from '@/components/bits'
 import { Button } from '@/components/ui/button'
-import { Login } from '@/pages/Login'
+import { Login, NewPassword } from '@/pages/Login'
 import { Onboarding } from '@/pages/Onboarding'
 import { Overview } from '@/pages/Overview'
 import { Transactions } from '@/pages/Transactions'
@@ -30,7 +30,8 @@ function Splash() {
 }
 
 export default function App() {
-  const { status, error, data, mode, reload, signOut } = useStore()
+  const { status, error, data, mode, reload, signOut, recovering } = useStore()
+  if (recovering) return <NewPassword />
   if (status === 'loading') return <Splash />
   if (status === 'signed-out') return <Login />
   if (status === 'error' || !data) {

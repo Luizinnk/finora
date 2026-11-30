@@ -16,6 +16,8 @@ const fixNums = <T>(row: any): T => {
   return row as T
 }
 
+export const SESSION_GONE = 'SESSAO_INVALIDA'
+
 export interface Repo {
   mode: 'real' | 'demo'
   load(): Promise<DataSet>
@@ -48,10 +50,12 @@ export class SupabaseRepo implements Repo {
       return out.map((r) => fixNums(r))
     }
     const [{ data: profile, error: pe }, accounts, cards, categories, goals, allocations, transactions, budgets, rules] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', this.userId).single(),
+      supabase.from('profiles').select('*').eq('id', this.userId).maybeSingle(),
       one('accounts'), one('cards'), one('categories'), one('goals'), one('goal_allocations'), one('transactions'), one('budgets'), one('category_rules', 'updated_at'),
     ])
     if (pe) throw new Error(errMsg(pe))
+    // Sessão de uma conta que não existe mais (ex.: excluída em outro aparelho): volta para o login.
+    if (!profile) { await supabase.auth.signOut(); throw new Error(SESSION_GONE) }
     return {
       profile: fixNums<Profile>(profile), accounts, cards, categories, goals, allocations, budgets, rules,
       transactions: (transactions as DataSet['transactions']).sort((a, b) => a.date.localeCompare(b.date)),

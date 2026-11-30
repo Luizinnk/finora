@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { supabase } from './supabase'
-import { DemoRepo, SupabaseRepo, TABLE_KEY, resetDemo, type Repo } from './repo'
+import { DemoRepo, SESSION_GONE, SupabaseRepo, TABLE_KEY, resetDemo, type Repo } from './repo'
 import type { DataSet, Profile, TableName, Tx } from './types'
 import { buildTransactions, ensureRecurrences, type TxInput } from './txbuild'
 import { ruleKey } from './categorize'
@@ -12,6 +12,8 @@ const HIDE_KEY = 'finora:ocultar'
 
 interface StoreValue {
   status: Status
+  recovering: boolean
+  endRecovery: () => void
   mode: 'real' | 'demo' | null
   email: string | null
   data: DataSet | null
@@ -42,6 +44,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<DataSet | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
+  const [recovering, setRecovering] = useState(false)
   const repoRef = useRef<Repo | null>(null)
   const dataRef = useRef<DataSet | null>(null)
   dataRef.current = data
@@ -63,6 +66,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setError(null)
       setStatus('ready')
     } catch (e) {
+      if ((e as Error).message === SESSION_GONE) { repoRef.current = null; setData(null); setMode(null); setStatus('signed-out'); return }
       setError((e as Error).message)
       setStatus('error')
     }
@@ -79,8 +83,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     boot()
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') { localStorage.removeItem(MODE_KEY); setRecovering(true) }
       if (localStorage.getItem(MODE_KEY) === 'demo') return
-      if (event === 'SIGNED_IN' && session && repoRef.current?.mode !== 'real') {
+      if ((event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') && session && repoRef.current?.mode !== 'real') {
         setEmail(session.user.email ?? null)
         loadWith(new SupabaseRepo(session.user.id))
       }
@@ -165,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const value: StoreValue = {
-    status, mode, email, data, error, hidden, toggleHidden, enterDemo, exitDemo, signOut, reload,
+    status, recovering, endRecovery: () => setRecovering(false), mode, email, data, error, hidden, toggleHidden, enterDemo, exitDemo, signOut, reload,
     addTx, updateTx, removeTx, create, update, remove, saveProfile, learn, repo: repoRef.current,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

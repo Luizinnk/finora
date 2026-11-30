@@ -37,7 +37,13 @@ export function Login() {
       } else {
         const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim() }, emailRedirectTo: redirect } })
         if (error) throw error
-        if (!data.session) setMsg({ kind: 'ok', text: `Enviamos um link de confirmação para ${email}. Depois de confirmar, volte aqui e entre com sua senha.` })
+        // E-mail já cadastrado: o Supabase não avisa por segurança, mas devolve o usuário sem identidades.
+        if (data.user && !data.user.identities?.length) {
+          setTab('entrar')
+          setMsg({ kind: 'err', text: 'Este e-mail já tem conta. Entre com sua senha, ou toque em “Esqueci minha senha”.' })
+          return
+        }
+        if (!data.session) setMsg({ kind: 'ok', text: `Enviamos um link de confirmação para ${email}. Toque no link e depois volte aqui e entre com sua senha. Se o link abrir uma página que não carrega, tudo bem: a conta fica confirmada do mesmo jeito.` })
       }
     } catch (e) {
       setMsg({ kind: 'err', text: translate((e as Error).message) })
@@ -80,6 +86,38 @@ export function Login() {
           <Lock className="mt-0.5 size-3.5 shrink-0" />
           Seus dados ficam protegidos e isolados por usuário. O FINORA nunca pede a senha do seu banco.
         </p>
+      </div>
+    </div>
+  )
+}
+
+/** Tela aberta pelo link "Esqueci minha senha": define a nova senha. */
+export function NewPassword() {
+  const { endRecovery } = useStore()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const submit = async () => {
+    setMsg('')
+    if (password.length < 8) return setMsg('A senha precisa ter pelo menos 8 caracteres.')
+    if (password !== confirm) return setMsg('As duas senhas não são iguais.')
+    setBusy(true)
+    const { error } = await supabase.auth.updateUser({ password })
+    setBusy(false)
+    if (error) return setMsg(translate(error.message))
+    endRecovery()
+  }
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-accent/60 to-background px-4 py-10 safe-top">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center"><Mark className="size-12" /><h1 className="text-xl font-semibold">Crie uma nova senha</h1></div>
+        <form className="grid gap-4 rounded-2xl border bg-card p-6 shadow-sm" onSubmit={(e) => { e.preventDefault(); submit() }}>
+          <Field label="Nova senha" hint="Mínimo de 8 caracteres."><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus /></Field>
+          <Field label="Repita a nova senha"><Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></Field>
+          {msg && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-negative">{msg}</p>}
+          <Button type="submit" size="lg" disabled={busy}>Salvar nova senha</Button>
+        </form>
       </div>
     </div>
   )
