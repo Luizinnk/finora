@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Download, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useData, fail } from '@/lib/store'
+import { supabase } from '@/lib/supabase'
+import { translate } from '@/pages/Login'
 import { useTheme } from '@/lib/theme'
 import { DEFAULT_NOTIFY } from '@/lib/defaults'
 import { KIND_LABEL, type CatKind, type NotifyPrefs } from '@/lib/types'
@@ -53,6 +55,16 @@ export function Settings() {
   const deleteAccount = async () => {
     if (prompt('Sua conta e todos os dados serão excluídos para sempre. Digite EXCLUIR para confirmar.') !== 'EXCLUIR') return
     try { await repo!.deleteAccount(); toast.success('Conta excluída.') } catch (e) { fail(e) }
+  }
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const changePassword = async () => {
+    if (pw.length < 8) return toast.error('A senha precisa ter pelo menos 8 caracteres.')
+    if (pw !== pw2) return toast.error('As duas senhas não são iguais.')
+    const { error } = await supabase.auth.updateUser({ password: pw })
+    if (error) return toast.error(translate(error.message))
+    setPw(''); setPw2('')
+    toast.success('Senha alterada.')
   }
   const roots = data.categories.filter((c) => !c.parent_id)
 
@@ -109,6 +121,18 @@ export function Settings() {
             <li><b>Cotações de investimentos</b> — <span className="text-muted-foreground">não ativas: dependem de uma fonte de dados confiável.</span></li>
           </ul>
         </Panel>
+        {mode === 'real' && (
+          <Panel title="Senha">
+            <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); changePassword() }}>
+              <input type="email" value={email ?? ''} autoComplete="username" readOnly hidden />
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Nova senha" hint="Mínimo de 8 caracteres."><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
+                <Field label="Repita a nova senha"><Input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></Field>
+              </div>
+              <div className="flex justify-end"><Button type="submit" variant="outline">Alterar senha</Button></div>
+            </form>
+          </Panel>
+        )}
         <Panel title="Privacidade e dados (LGPD)">
           <div className="grid gap-2">
             <Button variant="outline" onClick={exportAll}><Download /> Exportar todos os meus dados (JSON)</Button>

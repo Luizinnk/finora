@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Lock, MailCheck, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
@@ -7,13 +8,35 @@ import { Input } from '@/components/ui/input'
 import { Field, Seg } from '@/components/bits'
 import { Mark } from '@/components/Logo'
 
-const translate = (m: string) =>
+export const translate = (m: string) =>
   /invalid login/i.test(m) ? 'E-mail ou senha incorretos.'
     : /not confirmed/i.test(m) ? 'Confirme seu e-mail pelo link que enviamos antes de entrar.'
-      : /already registered|already exists/i.test(m) ? 'Este e-mail já tem conta. Use “Entrar”.'
-        : /password should be|weak/i.test(m) ? 'Use uma senha com pelo menos 8 caracteres.'
-          : /rate limit|too many/i.test(m) ? 'Muitas tentativas. Aguarde alguns minutos.'
-            : /fetch/i.test(m) ? 'Sem conexão com o servidor. Verifique a internet.' : m
+    : /already registered|already exists/i.test(m) ? 'Este e-mail já tem conta. Use “Entrar”.'
+    : /different from the old/i.test(m) ? 'A nova senha precisa ser diferente da atual.'
+    : /password should be|weak/i.test(m) ? 'Use uma senha com pelo menos 8 caracteres.'
+    : /email rate limit/i.test(m) ? 'Limite de e-mails atingido. Tente de novo em até 1 hora.'
+    : /rate limit|too many|security purposes/i.test(m) ? 'Muitas tentativas. Aguarde um minuto e tente de novo.'
+    : /session missing|not authenticated/i.test(m) ? 'O link expirou. Peça um novo em “Esqueci minha senha”.'
+    : /fetch/i.test(m) ? 'Sem conexão com o servidor. Verifique a internet.' : m
+
+/**
+ * Se a pessoa chegou por um link de e-mail que não funcionou, explica o motivo e limpa o endereço.
+ * Roda na primeira tela de login, quando o Supabase já tentou usar o link (se deu certo, o endereço já foi limpo).
+ */
+function readLinkProblem(): { kind: 'err'; text: string } | null {
+  const q = new URLSearchParams(location.search)
+  const h = new URLSearchParams(location.hash.replace(/^#\/?/, ''))
+  const get = (k: string) => q.get(k) || h.get(k)
+  const failed = get('error') || get('error_code') || get('error_description')
+  const leftover = q.has('code') || h.has('access_token')
+  if (!failed && !leftover) return null
+  history.replaceState(null, '', location.pathname)
+  if (get('error_code') === 'otp_expired' || /expired|invalid/i.test(get('error_description') || '')) {
+    return { kind: 'err', text: 'Este link expirou ou já foi usado. Digite seu e-mail abaixo e toque em “Esqueci minha senha” para receber um novo.' }
+  }
+  return { kind: 'err', text: 'Este link não pôde ser usado aqui. Se era a confirmação de cadastro, sua conta já está confirmada: é só entrar. Se era para criar uma nova senha, peça um novo em “Esqueci minha senha”.' }
+}
+let linkProblem: ReturnType<typeof readLinkProblem> | undefined
 
 export function Login() {
   const { enterDemo } = useStore()
@@ -22,7 +45,8 @@ export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ kind: 'err' | 'ok'; text: string } | null>(null)
+  const [msg, setMsg] = useState<{ kind: 'err' | 'ok'; text: string } | null>(() => (linkProblem === undefined ? (linkProblem = readLinkProblem()) : linkProblem))
+  useEffect(() => { linkProblem = null }, []) // o aviso do link aparece uma vez só
   const redirect = `${location.origin}${location.pathname}`
 
   const submit = async () => {
@@ -32,7 +56,7 @@ export function Login() {
     setBusy(true)
     try {
       if (tab === 'entrar') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         if (error) throw error
       } else {
         const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim() }, emailRedirectTo: redirect } })
@@ -51,8 +75,10 @@ export function Login() {
   }
   const forgot = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setMsg({ kind: 'err', text: 'Digite seu e-mail acima para receber o link.' })
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirect })
-    setMsg(error ? { kind: 'err', text: translate(error.message) } : { kind: 'ok', text: 'Se houver uma conta com esse e-mail, enviamos um link para criar uma nova senha.' })
+    setBusy(true)
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect })
+    setBusy(false)
+    setMsg(error ? { kind: 'err', text: translate(error.message) } : { kind: 'ok', text: `Enviamos um link para ${email.trim()}. Abra o e-mail (confira também o spam) e toque no link para criar a nova senha.` })
   }
 
   return (
@@ -78,7 +104,7 @@ export function Login() {
               </p>
             )}
             <Button type="submit" size="lg" disabled={busy}>{tab === 'entrar' ? 'Entrar' : 'Criar conta'}</Button>
-            {tab === 'entrar' && <button type="button" onClick={forgot} className="text-xs text-muted-foreground underline-offset-2 hover:underline">Esqueci minha senha</button>}
+            {tab === 'entrar' && <button type="button" onClick={forgot} disabled={busy} className="text-sm text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50">Esqueci minha senha</button>}
           </form>
         </div>
         <Button variant="outline" size="lg" className="mt-4 w-full" onClick={enterDemo}><Sparkles /> Explorar com dados de demonstração</Button>
@@ -106,6 +132,7 @@ export function NewPassword() {
     const { error } = await supabase.auth.updateUser({ password })
     setBusy(false)
     if (error) return setMsg(translate(error.message))
+    toast.success('Senha nova salva. Pronto, você já está dentro.')
     endRecovery()
   }
   return (

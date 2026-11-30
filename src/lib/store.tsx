@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { supabase } from './supabase'
+import { OPENED_FROM_RECOVERY_LINK, supabase } from './supabase'
 import { DemoRepo, SESSION_GONE, SupabaseRepo, TABLE_KEY, resetDemo, type Repo } from './repo'
 import type { DataSet, Profile, TableName, Tx } from './types'
 import { buildTransactions, ensureRecurrences, type TxInput } from './txbuild'
@@ -75,10 +75,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true
     const boot = async () => {
-      if (localStorage.getItem(MODE_KEY) === 'demo') { await loadWith(new DemoRepo()); return }
+      if (localStorage.getItem(MODE_KEY) === 'demo' && !OPENED_FROM_RECOVERY_LINK) { await loadWith(new DemoRepo()); return }
       const { data: s } = await supabase.auth.getSession()
       if (!alive) return
-      if (s.session) { setEmail(s.session.user.email ?? null); await loadWith(new SupabaseRepo(s.session.user.id)) }
+      if (s.session) {
+        // garante a tela de nova senha mesmo se o aviso PASSWORD_RECOVERY chegar antes do listener
+        if (OPENED_FROM_RECOVERY_LINK) { localStorage.removeItem(MODE_KEY); setRecovering(true) }
+        setEmail(s.session.user.email ?? null)
+        await loadWith(new SupabaseRepo(s.session.user.id))
+      }
       else setStatus('signed-out')
     }
     boot()
