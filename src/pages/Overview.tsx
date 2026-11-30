@@ -12,6 +12,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { useTxDialog } from '@/components/TxDialog'
 import { useActions } from '@/components/actions'
 import { cn } from '@/lib/utils'
+import { RemindersBanner } from '@/components/RemindersBanner'
 
 function Delta({ now, prev, inverse }: { now: number; prev: number; inverse?: boolean }) {
   if (!prev) return null
@@ -55,6 +56,7 @@ export function Overview() {
   return (
     <>
       <PageHeader title="Visão geral" subtitle={fmtMonth(t)} actions={<Button onClick={openQuick}><Plus /> Registrar</Button>} />
+      <RemindersBanner />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border bg-card p-5">
