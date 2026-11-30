@@ -245,14 +245,24 @@ function TokenDialog({ value, onClose }: { value: { token: string; kind: Device[
           <div className="grid gap-3 text-sm">
             <div className="flex items-center gap-2 rounded-lg border bg-muted/50 p-2"><code className="min-w-0 flex-1 break-all text-xs">{value.token}</code><Button size="icon-sm" variant="ghost" onClick={() => copy(value.token)} aria-label="Copiar código"><Copy /></Button></div>
             {value.kind === 'atalho_iphone' ? (
-              <ol className="grid list-decimal gap-1.5 pl-5 text-muted-foreground">
-                <li>Abra o app <b className="text-foreground">Atalhos</b> › <b className="text-foreground">Automação</b> › <b className="text-foreground">Nova automação</b> › <b className="text-foreground">Transação</b> (Carteira).</li>
-                <li>Escolha seus cartões, marque <b className="text-foreground">Executar imediatamente</b> e toque em Seguinte › <b className="text-foreground">Nova automação em branco</b>.</li>
-                <li>Adicione a ação <b className="text-foreground">Obter conteúdo do URL</b> com o endereço abaixo, método <b className="text-foreground">POST</b>.</li>
-                <li>Em Cabeçalhos, adicione <code className="text-foreground">Authorization</code> = <code className="text-foreground">Bearer</code> + espaço + o código acima.</li>
-                <li>Em Corpo da solicitação (JSON), adicione: <code className="text-foreground">amount</code> = Valor, <code className="text-foreground">merchant</code> = Comerciante, <code className="text-foreground">card</code> = Cartão ou passe (variáveis da Entrada do Atalho).</li>
-                <li>Pronto: cada compra com Apple Pay entra no extrato em segundos. Compras sem Apple Pay continuam pelo extrato ou anotando.</li>
-              </ol>
+              <div className="grid gap-3">
+                <a href={`${import.meta.env.BASE_URL}FINORA-Compras.shortcut`} target="_blank" rel="noopener" onClick={() => copy(value.token)} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-medium text-primary-foreground"><Apple className="size-4" /> Instalar atalho pronto</a>
+                <ol className="grid list-decimal gap-1.5 pl-5 text-muted-foreground">
+                  <li>Toque em <b className="text-foreground">Instalar atalho pronto</b> (o código já é copiado). Se perguntar, toque em <b className="text-foreground">Baixar</b> e abra o arquivo.</li>
+                  <li>No iPhone, toque em <b className="text-foreground">Adicionar Atalho</b> e <b className="text-foreground">cole o código</b> quando ele pedir.</li>
+                  <li>No app <b className="text-foreground">Atalhos</b>: <b className="text-foreground">Automação</b> › <b className="text-foreground">Nova Automação</b> › busque <b className="text-foreground">Transação</b> › marque seus cartões › <b className="text-foreground">Executar Imediatamente</b> › <b className="text-foreground">Seguinte</b> › escolha <b className="text-foreground">FINORA-Compras</b> na lista.</li>
+                  <li>Pronto: cada compra com Apple Pay entra no extrato em segundos. Para testar a ligação, abra o atalho e toque ▶️: aparece aqui como “Ignorada · sem valor” (normal, sem compra).</li>
+                </ol>
+                <details className="text-muted-foreground">
+                  <summary className="cursor-pointer text-xs">Prefiro montar na mão</summary>
+                  <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-xs">
+                    <li>Atalhos › Automação › Nova Automação › Transação › seus cartões › Executar Imediatamente › Seguinte › Nova Automação em Branco.</li>
+                    <li>Ação <b>Obter Conteúdo do URL</b> com o endereço abaixo, método <b>POST</b>.</li>
+                    <li>Cabeçalho <code>Authorization</code> = <code>Bearer</code> + espaço + o código.</li>
+                    <li>Corpo JSON (Texto): <code>amount</code> = Entrada do Atalho › Valor, <code>merchant</code> = › Comerciante, <code>card</code> = › Cartão ou Passe.</li>
+                  </ol>
+                </details>
+              </div>
             ) : (
               <p className="text-muted-foreground">Quando o app Android estiver disponível, cole este código nele. Os requisitos do app estão documentados no projeto (docs/registro-automatico.md).</p>
             )}

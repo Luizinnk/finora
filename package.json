@@ -12,7 +12,8 @@
     "perfil": "node scripts/gerar-perfil.mjs",
     "lembretes": "rolldown scripts/lembretes-entrada.ts --format esm --file supabase/functions/lembretes/regras.js --banner '// GERADO por npm run lembretes a partir de src/lib (nao edite a mao).'",
     "test": "vitest run",
-    "automacao": "rolldown scripts/automacao-entrada.ts --format esm --file supabase/functions/registro-automatico/nucleo.js --banner '// GERADO por npm run automacao a partir de src/lib (nao edite a mao).'"
+    "automacao": "rolldown scripts/automacao-entrada.ts --format esm --file supabase/functions/registro-automatico/nucleo.js --banner '// GERADO por npm run automacao a partir de src/lib (nao edite a mao).'",
+    "atalho": "python3 -I scripts/gerar-atalho.py /tmp/finora-atalho.shortcut && shortcuts sign --mode anyone --input /tmp/finora-atalho.shortcut --output public/FINORA-Compras.shortcut"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
