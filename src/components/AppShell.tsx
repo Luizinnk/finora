@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import {
-  ArrowLeftRight, Bell, Bot, CalendarDays, CreditCard, Eye, EyeOff, FileText, Gauge, LayoutDashboard, LogOut, Menu, Monitor,
-  Moon, PanelLeftClose, PanelLeftOpen, Plus, Repeat, Settings, Sun, Target, TrendingUp, Wallet,
-} from 'lucide-react'
+import { ArrowLeftRight, Bell, Bot, CalendarDays, CreditCard, Eye, EyeOff, FileText, Gauge, Gift, LayoutDashboard, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, Repeat, Settings, Sun, Target, TrendingUp, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/lib/store'
 import { useTheme } from '@/lib/theme'
@@ -21,6 +18,7 @@ export const NAV = [
   { to: '/contas', label: 'Contas e cartões', icon: CreditCard },
   { to: '/orcamentos', label: 'Orçamentos', icon: Wallet },
   { to: '/metas', label: 'Metas', icon: Target },
+  { to: '/programados', label: 'Gastos programados', icon: Gift },
   { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
   { to: '/investimentos', label: 'Investimentos', icon: TrendingUp },
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },

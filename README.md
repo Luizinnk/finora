@@ -28,6 +28,7 @@ Funciona no computador e no celular (PWA instalável), com login, banco de dados
 - **Quanto posso gastar:** valor por dia, semana e mês. Considera saldo, contas, faturas, metas, reserva e margem de segurança, separando receitas confirmadas de previstas.
 - **Orçamentos:** limite por categoria, 50/30/20 ou percentuais próprios, planejado × realizado, sugestões automáticas e alerta em 80%.
 - **Metas:** com reserva virtual de dinheiro e contribuição mensal sugerida.
+- **Gastos programados:** despesas futuras de uma vez só (ex.: presente do afilhado no Natal, IPVA, viagem), com atalhos de datas comemorativas, quanto guardar por mês e lembrete 7 dias antes, na véspera e no dia.
 - **Assinaturas e recorrentes:** detecção automática, reajustes e simulação de cancelamento. O FINORA nunca cancela nada sozinho.
 - **Investimentos:** distribuição, aportes e simulador de juros compostos (projeção, não resultado real).
 - **Calendário financeiro** e **relatórios** semanais, mensais e anuais (PDF, Excel e CSV).

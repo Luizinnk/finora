@@ -13,6 +13,7 @@ import { Spend } from '@/pages/Spend'
 import { Accounts } from '@/pages/Accounts'
 import { Budgets } from '@/pages/Budgets'
 import { Goals } from '@/pages/Goals'
+import { Planned } from '@/pages/Planned'
 import { Subscriptions } from '@/pages/Subscriptions'
 import { Investments } from '@/pages/Investments'
 import { Calendar } from '@/pages/Calendar'
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="contas" element={<Accounts />} />
           <Route path="orcamentos" element={<Budgets />} />
           <Route path="metas" element={<Goals />} />
+          <Route path="programados" element={<Planned />} />
           <Route path="assinaturas" element={<Subscriptions />} />
           <Route path="investimentos" element={<Investments />} />
           <Route path="calendario" element={<Calendar />} />

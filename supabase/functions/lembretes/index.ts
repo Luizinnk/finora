@@ -54,12 +54,13 @@ async function carregar(userId: string) {
   }
 }
 
-/** Chave de "já avisado". Contas e faturas avisam em etapas: alguns dias antes, na véspera, no dia e quando atrasam. */
+/** Chave de "já avisado". Contas, faturas e gastos programados avisam em etapas:
+ *  uma semana antes (programados), alguns dias antes, na véspera, no dia e quando atrasam. */
 // deno-lint-ignore no-explicit-any
 function chave(a: any, t: string) {
   if (a.kind !== 'bills' || !a.due) return a.id
   const n = diffDays(t, a.due)
-  const etapa = n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n === 1 ? 'amanha' : 'breve'
+  const etapa = n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n === 1 ? 'amanha' : n <= 3 ? 'breve' : 'semana'
   return `${a.id}:${a.due}:${etapa}`
 }
 
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
     if (!subs?.length) return json({ erro: 'nenhum aparelho com lembretes ativos' }, 404)
     const res = await enviar(subs, {
       title: 'Lembretes do FINORA ativados ✓',
-      body: 'Todo dia às 9h você recebe as contas e faturas que vencem (3 dias antes, na véspera e no dia), além de avisos de orçamento e metas.',
+      body: 'Todo dia às 9h você recebe as contas e faturas que vencem (3 dias antes, na véspera e no dia), os gastos programados (7 dias antes) e avisos de orçamento e metas.',
       url: `${APP}#/configuracoes`, tag: 'finora-teste',
     }, await segredo('finora_vapid_private'))
     return json({ aparelhos: res })

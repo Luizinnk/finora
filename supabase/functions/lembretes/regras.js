@@ -399,6 +399,8 @@ function budgetRows(data, month) {
 		};
 	}).sort((a, b) => b.spent - a.spent || b.budget - a.budget);
 }
+// src/lib/planned.ts
+const isPlanned = (x) => x.type === "despesa" && x.status !== "pago" && x.recurrence === "nenhuma" && !x.installment_group;
 // src/lib/alerts.ts
 function computeAlerts(data, t = today()) {
 	const prefs = {
@@ -408,9 +410,22 @@ function computeAlerts(data, t = today()) {
 	const out = [];
 	if (prefs.bills) {
 		for (const x of data.transactions) {
-			if (x.type !== "despesa" || x.status === "pago" || x.card_id) continue;
+			const planned = x.status === "previsto" && isPlanned(x);
+			if (x.type !== "despesa" || x.status === "pago" || x.card_id && !planned) continue;
 			const n = diffDays(t, x.date);
-			if (n < -30 || n > 3) continue;
+			if (n < -30 || n > (planned ? 7 : 3)) continue;
+			if (planned) {
+				out.push({
+					id: `conta:${x.id}`,
+					kind: "bills",
+					level: n < 0 ? "alta" : "media",
+					to: "/programados",
+					due: x.date,
+					title: n < 0 ? `${x.description}: a data passou` : n === 0 ? `Hoje: ${x.description}` : n === 1 ? `Amanhã: ${x.description}` : `Em ${n} dias: ${x.description}`,
+					text: `${brl(x.amount)} programado${n > 1 ? " · dá tempo de se organizar" : ""}`
+				});
+				continue;
+			}
 			out.push({
 				id: `conta:${x.id}`,
 				kind: "bills",

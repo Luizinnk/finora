@@ -7,7 +7,11 @@ const KEYWORDS: [string, string][] = [
   ['Assinaturas', 'netflix|spotify|prime video|amazon prime|disney|hbo|hbo max|globoplay|youtube premium|deezer|apple music|icloud|google one|chatgpt|claude|paramount|crunchyroll|game pass|psn plus|assinatura'],
   ['Compras › Eletrônicos', 'notebook|celular|iphone|samsung|tv|televisao|fone|tablet|ipad|monitor|computador|playstation|console'],
   ['Compras › Roupas', 'roupa|roupas|tenis|sapato|camiseta|calca|vestido|renner|riachuelo|c&a|zara|shein'],
-  ['Compras', 'mercado livre|mercadolivre|amazon|shopee|aliexpress|magalu|magazine luiza|americanas|casas bahia|presente|loja'],
+  ['Presentes › Natal', 'presente de natal|presentes de natal|amigo secreto|amigo oculto'],
+  ['Presentes › Aniversários', 'presente de aniversario|aniversario|niver'],
+  ['Presentes › Datas comemorativas', 'dia das maes|dia dos pais|dia das criancas|dia dos namorados|pascoa|ovo de pascoa'],
+  ['Presentes', 'presente|presentes|lembrancinha|afilhado|afilhada'],
+  ['Compras', 'mercado livre|mercadolivre|amazon|shopee|aliexpress|magalu|magazine luiza|americanas|casas bahia|loja'],
   ['Alimentação › Delivery', 'ifood|rappi|uber eats|ze delivery|delivery|aiqfome'],
   ['Alimentação › Café e lanches', 'cafe|cafeteria|starbucks|lanche|lanchonete|padaria|pastel|sorvete|acai|doceria'],
   ['Alimentação › Restaurantes', 'restaurante|almoco|jantar|pizza|pizzaria|hamburguer|burger|mcdonalds|burger king|subway|sushi|churrasco|bar e restaurante|outback|madero'],
@@ -42,6 +46,7 @@ const KEYWORDS: [string, string][] = [
   ['Renda extra › Vendas', 'venda|vendi|vendas'],
   ['Rendimentos', 'rendimento|rendimentos|dividendos|juros recebidos|cashback'],
   ['Reembolsos', 'reembolso|estorno|restituicao|devolucao'],
+  ['Presentes › Natal', 'natal'], // por último: "passagem para Natal" continua sendo viagem
 ]
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const RX = KEYWORDS.map(([path, words]) => [path, new RegExp(` (${words.split('|').map(escRe).join('|')}) `)] as const)

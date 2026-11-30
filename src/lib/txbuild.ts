@@ -79,7 +79,7 @@ export function ensureRecurrences(data: DataSet, t = todayFn()) {
       g.push(x)
       groups.set(x.recurrence_group, g)
     }
-    if (x.card_id && x.type === 'despesa' && x.status === 'previsto' && x.date <= t) confirm.push(x.id)
+    if (x.card_id && x.type === 'despesa' && x.status === 'previsto' && x.recurrence !== 'nenhuma' && x.date <= t) confirm.push(x.id)
   }
   const card = (id: string | null) => data.cards.find((c) => c.id === id) ?? null
   for (const [group, arr] of groups) {

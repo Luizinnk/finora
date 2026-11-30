@@ -279,7 +279,7 @@ export function upcoming(data: DataSet, days = 30, t = todayFn()): Upcoming[] {
   const until = addDays(t, days), since = addDays(t, -60)
   const out: Upcoming[] = []
   for (const x of data.transactions) {
-    if (x.status === 'pago' || x.card_id || x.date > until || x.date < since) continue
+    if (x.status === 'pago' || (x.card_id && !(x.status === 'previsto' && x.recurrence === 'nenhuma' && !x.installment_group)) || x.date > until || x.date < since) continue
     if (x.type === 'despesa') out.push({ date: x.date, label: x.description, amount: x.amount, kind: 'pagar', status: x.status === 'pendente' && x.date < t ? 'vencida' : x.status, tx: x })
     else if (x.type === 'receita') out.push({ date: x.date, label: x.description, amount: x.amount, kind: 'receber', status: x.status, tx: x })
   }

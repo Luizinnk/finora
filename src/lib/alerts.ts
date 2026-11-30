@@ -3,6 +3,7 @@ import type { DataSet, NotifyPrefs } from './types'
 import { DEFAULT_NOTIFY } from './defaults'
 import { addDays, addMonths, brl, diffDays, fmtMonth, parts, today as todayFn } from './format'
 import { budgetRows, cardInvoices, detectRecurring, goalProgress, projection } from './finance'
+import { isPlanned } from './planned'
 
 export interface Alert { id: string; kind: keyof NotifyPrefs; title: string; text: string; to: string; level: 'alta' | 'media' | 'info'; due?: string }
 
@@ -11,9 +12,16 @@ export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
   const out: Alert[] = []
   if (prefs.bills) {
     for (const x of data.transactions) {
-      if (x.type !== 'despesa' || x.status === 'pago' || x.card_id) continue
+      const planned = x.status === 'previsto' && isPlanned(x) // gasto programado (ex.: presente de Natal)
+      if (x.type !== 'despesa' || x.status === 'pago' || (x.card_id && !planned)) continue
       const n = diffDays(t, x.date)
-      if (n < -30 || n > 3) continue
+      if (n < -30 || n > (planned ? 7 : 3)) continue
+      if (planned) {
+        out.push({ id: `conta:${x.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/programados', due: x.date,
+          title: n < 0 ? `${x.description}: a data passou` : n === 0 ? `Hoje: ${x.description}` : n === 1 ? `Amanhã: ${x.description}` : `Em ${n} dias: ${x.description}`,
+          text: `${brl(x.amount)} programado${n > 1 ? ' · dá tempo de se organizar' : ''}` })
+        continue
+      }
       out.push({ id: `conta:${x.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/calendario', due: x.date,
         title: n < 0 ? `${x.description} está atrasada` : n === 0 ? `${x.description} vence hoje` : n === 1 ? `${x.description} vence amanhã` : `${x.description} vence em ${n} dias`, text: brl(x.amount) })
     }

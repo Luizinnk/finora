@@ -64,6 +64,11 @@ export function buildDemo(t = todayFn()): DataSet {
   add({ type: 'despesa', description: 'Notebook Dell', amount: 3600, date: day(monthStart(addMonths(t, -2)), 20), category_id: cat('Compras › Eletrônicos'), card_id: card.id, installments: 10 })
   // gasto fora do padrão neste mês
   add({ type: 'despesa', description: 'Mercado do mês (estoque)', amount: 980, date: day(monthStart(t), Math.min(2, parts(t).d)), category_id: cat('Mercado'), payment_method: 'debito' })
+  // gastos programados (datas futuras)
+  const natal = parts(t).m === 11 && parts(t).d > 25 ? ymd(parts(t).y + 1, 11, 25) : ymd(parts(t).y, 11, 25)
+  add({ type: 'despesa', description: 'Presentes de Natal da família', amount: 600, date: natal, category_id: cat('Presentes › Natal'), status: 'previsto' })
+  add({ type: 'despesa', description: 'Viagem de férias', amount: 2400, date: day(monthStart(addMonths(t, 4)), 15), category_id: cat('Lazer › Viagens'), status: 'previsto' })
+  add({ type: 'despesa', description: 'IPVA', amount: 1350, date: day(monthStart(addMonths(t, 2)), 20), category_id: cat('Transporte › Manutenção do carro'), payment_method: 'boleto', status: 'previsto' })
   // freela a receber
   add({ type: 'receita', description: 'Freela site', amount: 1200, date: day(monthStart(addMonths(t, 1)), 8), category_id: cat('Renda extra › Freelance'), status: 'pendente' })
 

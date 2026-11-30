@@ -14,6 +14,7 @@ export const DEFAULT_CATEGORIES: [string, CatKind, string, string[]][] = [
   ['Lazer', 'estilo', 'party-popper', ['Passeios', 'Viagens', 'Jogos']],
   ['Assinaturas', 'estilo', 'repeat', []],
   ['Compras', 'estilo', 'shopping-bag', ['Roupas', 'Eletrônicos', 'Casa']],
+  ['Presentes', 'estilo', 'gift', ['Natal', 'Aniversários', 'Datas comemorativas']],
   ['Cuidados pessoais', 'estilo', 'sparkles', []],
   ['Outros', 'estilo', 'circle-dashed', []],
   ['Investimentos', 'investimento', 'trending-up', []],

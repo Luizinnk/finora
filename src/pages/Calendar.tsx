@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useData } from '@/lib/store'
 import { cardInvoices } from '@/lib/finance'
+import { isPlanned } from '@/lib/planned'
 import { addMonths, cap, daysIn, fmtMonth, monthEnd, monthStart, parts, today, ymd, fmtDate, WEEKDAYS } from '@/lib/format'
 import { Money, PageHeader, Panel } from '@/components/bits'
 import { Button } from '@/components/ui/button'
@@ -22,7 +23,7 @@ export function Calendar() {
     const from = monthStart(month), to = monthEnd(month)
     const out: Ev[] = []
     for (const x of data.transactions) {
-      if (x.date < from || x.date > to || x.card_id || (x.type !== 'receita' && x.type !== 'despesa')) continue
+      if (x.date < from || x.date > to || (x.card_id && !(x.status === 'previsto' && isPlanned(x))) || (x.type !== 'receita' && x.type !== 'despesa')) continue
       const sub = x.installment_total ? `parcela ${x.installment_no}/${x.installment_total}` : x.recurrence !== 'nenhuma' ? 'recorrente' : undefined
       out.push({ date: x.date, label: x.description, amount: x.amount, kind: x.status === 'pago' ? 'pago' : x.type === 'receita' ? 'receber' : 'pagar', tx: x, sub })
     }
