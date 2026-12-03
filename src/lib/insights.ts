@@ -1,6 +1,7 @@
 // "O que preciso saber hoje?": poucas frases simples, calculadas dos seus dados.
 import type { DataSet } from './types'
-import { addDays, brl, diffDays, plural, today as todayFn } from './format'
+import { addDays, brl, diffDays, plural, round2, today as todayFn } from './format'
+import { debtDues } from './debts'
 import { cardInvoices, categoryTrends, safeToSpend } from './finance'
 import { isPlanned } from './planned'
 import { reviewItems } from './review'
@@ -19,8 +20,9 @@ export function todayInsights(data: DataSet, t = todayFn()): Insight[] {
 
   const bills = data.transactions.filter((x) => x.type === 'despesa' && x.status !== 'pago' && !x.card_id && x.date >= t && x.date <= week)
   const invoices = data.cards.flatMap((c) => cardInvoices(c, data.transactions, t)).filter((i) => i.remaining > 0 && i.due >= t && i.due <= week)
-  const n = bills.length + invoices.length
-  const total = bills.reduce((a, x) => a + x.amount, 0) + invoices.reduce((a, i) => a + i.remaining, 0)
+  const debts = debtDues(data, week, t).filter((d) => d.date >= t)
+  const n = bills.length + invoices.length + debts.length
+  const total = bills.reduce((a, x) => a + x.amount, 0) + invoices.reduce((a, i) => a + i.remaining, 0) + debts.reduce((a, d) => a + d.amount, 0)
   out.push(n ? { tone: 'info', text: `Você tem ${n} ${plural(n, 'conta', 'contas')} para pagar nesta semana (${brl(total)}).`, to: '/calendario' }
     : { tone: 'bom', text: 'Nenhuma conta para pagar nesta semana.' })
 
@@ -53,5 +55,6 @@ export function toPay(data: DataSet, t = todayFn(), days = 30) {
   const until = addDays(t, days), since = addDays(t, -60)
   const bills = data.transactions.filter((x) => x.type === 'despesa' && x.status !== 'pago' && !x.card_id && x.date <= until && x.date >= since)
   const inv = data.cards.filter((c) => !c.archived).flatMap((c) => cardInvoices(c, data.transactions, t)).filter((i) => i.remaining > 0 && i.status !== 'aberta' || (i.remaining > 0 && i.due <= until))
-  return { total: bills.reduce((a, x) => a + x.amount, 0) + inv.reduce((a, i) => a + i.remaining, 0), count: bills.length + inv.length }
+  const debts = debtDues(data, until, t)
+  return { total: round2(bills.reduce((a, x) => a + x.amount, 0) + inv.reduce((a, i) => a + i.remaining, 0) + debts.reduce((a, d) => a + d.amount, 0)), count: bills.length + inv.length + debts.length }
 }

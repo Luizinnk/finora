@@ -1,8 +1,10 @@
 // Notificações inteligentes: poucas, úteis e configuráveis.
 import type { DataSet, NotifyPrefs } from './types'
 import { DEFAULT_NOTIFY } from './defaults'
-import { addDays, addMonths, brl, diffDays, fmtMonth, parts, today as todayFn } from './format'
-import { budgetRows, cardInvoices, detectRecurring, goalProgress, projection } from './finance'
+import { addDays, addMonths, brl, diffDays, fmtDate, fmtMonth, parts, today as todayFn } from './format'
+import { budgetRows, cardInvoices, detectRecurring, goalProgress } from './finance'
+import { debtDues } from './debts'
+import { cashflow } from './risk'
 import { isPlanned } from './planned'
 
 export interface Alert { id: string; kind: keyof NotifyPrefs; title: string; text: string; to: string; level: 'alta' | 'media' | 'info'; due?: string }
@@ -33,6 +35,11 @@ export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
         title: n < 0 ? `Fatura do ${c.name} vencida` : n === 0 ? `Fatura do ${c.name} vence hoje` : n === 1 ? `Sua fatura do ${c.name} vence amanhã` : `Fatura do ${c.name} vence em ${n} dias`, text: brl(inv.remaining) })
     }
   }
+  if (prefs.bills) for (const d of debtDues(data, addDays(t, 3), t)) {
+    const n = diffDays(t, d.date), name = `Parcela ${d.debt.name}`
+    out.push({ id: `divida:${d.debt.id}`, kind: 'bills', level: n < 0 ? 'alta' : 'media', to: '/dividas', due: d.date, text: brl(d.amount),
+      title: n < 0 ? `${name} está atrasada` : n === 0 ? `${name} vence hoje` : n === 1 ? `${name} vence amanhã` : `${name} vence em ${n} dias` })
+  }
   if (prefs.budget) {
     for (const r of budgetRows(data, t)) {
       if (!r.budget || r.pct < 0.8) continue
@@ -48,8 +55,8 @@ export function computeAlerts(data: DataSet, t = todayFn()): Alert[] {
     }
   }
   if (prefs.projection) {
-    const p = projection(data, t)
-    if (p.min.balance < 0) out.push({ id: `proj:${t.slice(0, 7)}`, kind: 'projection', level: 'alta', to: '/gastar', title: 'Seu saldo projetado pode ficar negativo', text: `Por volta do dia ${parts(p.min.date).d}: ${brl(p.min.balance)}` })
+    const f = cashflow(data, t, 30)
+    if (f.negative) out.push({ id: `proj:${f.negative.date.slice(0, 7)}`, kind: 'projection', level: 'alta', to: '/prevencao', title: `Pode faltar dinheiro em ${fmtDate(f.negative.date).slice(0, 5)}`, text: `Faltam até ${brl(-f.min.balance)}. Veja o que fazer.` })
   }
   if (prefs.goals) {
     for (const g of data.goals) {

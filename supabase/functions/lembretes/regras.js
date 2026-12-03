@@ -74,12 +74,44 @@ const diffDays = (a, b) => {
 	const x = parts(a), z = parts(b);
 	return Math.round((Date.UTC(z.y, z.m, z.d) - Date.UTC(x.y, x.m, x.d)) / 864e5);
 };
+const fmtDate = (s) => {
+	const { y, m, d } = parts(s);
+	return `${pad(d)}/${pad(m + 1)}/${y}`;
+};
 const fmtMonth = (s) => {
 	const { y, m } = parts(s);
 	return `${cap(MONTHS[m])} de ${y}`;
 };
 /** Normaliza texto: minúsculas, sem acentos, sem pontuação. */
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9&$ ]+/g, " ").replace(/\s+/g, " ").trim();
+// src/lib/debts.ts
+/**
+* Parcelas de dívida que ainda não têm pagamento no mês (atrasadas há até 30 dias e futuras até `until`).
+* Mês com pagamento ligado à dívida (feito ou já lançado) não gera parcela, para não contar duas vezes.
+*/
+function debtDues(data, until, t = today()) {
+	const out = [];
+	const since = addDays(t, -30);
+	for (const d of data.debts ?? []) {
+		if (d.archived || !d.monthly_payment || !d.due_day) continue;
+		const pays = data.transactions.filter((x) => x.debt_id === d.id && x.type === "despesa");
+		let left = round2(d.amount_total - sum(pays.map((x) => x.amount)));
+		const months = new Set(pays.map((x) => x.date.slice(0, 7)));
+		for (let m = monthStart(since); m <= until && left > .005; m = addMonths(m, 1)) {
+			const { y, m: mm } = parts(m);
+			const date = ymd(y, mm, Math.min(d.due_day, daysIn(y, mm)));
+			if (date < since || date > until || date < d.started_on || months.has(m.slice(0, 7))) continue;
+			const amount = round2(Math.min(d.monthly_payment, left));
+			out.push({
+				debt: d,
+				date,
+				amount
+			});
+			left = round2(left - amount);
+		}
+	}
+	return out.sort((a, b) => a.date.localeCompare(b.date));
+}
 // src/lib/finance.ts
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const median = (a) => {
@@ -205,7 +237,7 @@ function balances(data, upTo = "9999-12-31", t = today()) {
 function monthMetrics(data, month) {
 	const idx = catIndex(data.categories);
 	const from = monthStart(month), to = monthEnd(month);
-	let income = 0, incomePending = 0, incomeForecast = 0, expenses = 0, expensesForecast = 0;
+	let income = 0, incomePending = 0, incomeForecast = 0, expenses = 0, expensesPaid = 0, expensesForecast = 0;
 	let essential = 0, lifestyle = 0, investment = 0;
 	const byCategory = /* @__PURE__ */ new Map();
 	for (const x of data.transactions) {
@@ -220,6 +252,7 @@ function monthMetrics(data, month) {
 				continue;
 			}
 			expenses += x.amount;
+			if (x.status === "pago") expensesPaid += x.amount;
 			const k = kindOf(x, idx);
 			if (k === "essencial") essential += x.amount;
 			else if (k === "investimento") investment += x.amount;
@@ -236,6 +269,7 @@ function monthMetrics(data, month) {
 		incomePending: round2(incomePending),
 		incomeForecast: round2(incomeForecast),
 		expenses: round2(expenses),
+		expensesPaid: round2(expensesPaid),
 		expensesForecast: round2(expensesForecast),
 		essential: round2(essential),
 		lifestyle: round2(lifestyle),
@@ -298,41 +332,6 @@ function variablePace(data, t = today()) {
 	const since = addDays(t, -60);
 	const list = data.transactions.filter((x) => x.type === "despesa" && x.status === "pago" && x.date >= since && x.date <= t && x.recurrence === "nenhuma" && !x.installment_group && kindOf(x, idx) !== "investimento");
 	return round2(sum(list.map((x) => x.amount)) / 60);
-}
-function projection(data, t = today()) {
-	const eom = monthEnd(t);
-	const b = balances(data, "9999-12-31", t);
-	const pace = variablePace(data, t);
-	const events = /* @__PURE__ */ new Map();
-	const add = (d, v) => events.set(d < t ? t : d, (events.get(d < t ? t : d) ?? 0) + v);
-	for (const x of data.transactions) {
-		if (x.status === "pago" || x.card_id || x.date > eom) continue;
-		if (x.type === "receita") add(x.date, x.amount);
-		else if (x.type === "despesa") add(x.date, -x.amount);
-	}
-	for (const c of data.cards) for (const inv of cardInvoices(c, data.transactions, t)) if (inv.due <= eom && inv.remaining > 0) add(inv.due, -inv.remaining);
-	const series = [];
-	let bal = b.available;
-	for (let d = t; d <= eom; d = addDays(d, 1)) {
-		bal += events.get(d) ?? 0;
-		if (d > t) bal -= pace;
-		series.push({
-			date: d,
-			balance: round2(bal)
-		});
-	}
-	const end = series.length ? series[series.length - 1].balance : bal;
-	const min = series.reduce((m, s) => s.balance < m.balance ? s : m, series[0] ?? {
-		date: t,
-		balance: bal
-	});
-	return {
-		start: b.available,
-		end: round2(end),
-		pace,
-		series,
-		min
-	};
 }
 function detectRecurring(data, t = today()) {
 	const idx = catIndex(data.categories);
@@ -401,6 +400,92 @@ function budgetRows(data, month) {
 }
 // src/lib/planned.ts
 const isPlanned = (x) => x.type === "despesa" && x.status !== "pago" && x.recurrence === "nenhuma" && !x.installment_group;
+// src/lib/risk.ts
+/**
+* Saldo dia a dia. "balance" conta as entradas previstas; "certain" só as confirmadas ("para receber").
+* Entradas com data vencida não contam: ainda não chegaram.
+*/
+function cashflow(data, t = today(), days = 60) {
+	const until = addDays(t, days);
+	const events = [];
+	const at = (d) => d < t ? t : d;
+	for (const x of data.transactions) {
+		if (x.status === "pago" || x.card_id || x.date > until) continue;
+		if (x.type === "despesa") events.push({
+			date: at(x.date),
+			label: x.description,
+			amount: -x.amount,
+			certain: true
+		});
+		else if (x.type === "receita" && x.date >= t) events.push({
+			date: x.date,
+			label: x.description,
+			amount: x.amount,
+			certain: x.status === "pendente"
+		});
+	}
+	for (const c of data.cards) {
+		const byMonth = /* @__PURE__ */ new Map();
+		for (const x of data.transactions) if (x.card_id === c.id && x.type === "despesa" && x.status === "previsto" && x.invoice_month) byMonth.set(x.invoice_month, (byMonth.get(x.invoice_month) ?? 0) + x.amount);
+		for (const inv of cardInvoices(c, data.transactions, t)) {
+			const total = inv.remaining + (byMonth.get(inv.month) ?? 0);
+			byMonth.delete(inv.month);
+			if (total > 0 && inv.due <= until) events.push({
+				date: at(inv.due),
+				label: `Fatura ${c.name}`,
+				amount: -round2(total),
+				certain: true
+			});
+		}
+		for (const [m, v] of byMonth) {
+			const due = invoiceDates(c, m).due;
+			if (due <= until && due >= t) events.push({
+				date: due,
+				label: `Fatura ${c.name}`,
+				amount: -round2(v),
+				certain: true
+			});
+		}
+	}
+	for (const d of debtDues(data, until, t)) events.push({
+		date: at(d.date),
+		label: `Parcela ${d.debt.name}`,
+		amount: -d.amount,
+		certain: true
+	});
+	const pace = variablePace(data, t);
+	const start = balances(data, "9999-12-31", t).available;
+	const series = [];
+	let bal = start, sure = start;
+	for (let d = t; d <= until; d = addDays(d, 1)) {
+		for (const e of events) if (e.date === d) {
+			bal += e.amount;
+			if (e.certain) sure += e.amount;
+		}
+		if (d > t) {
+			bal -= pace;
+			sure -= pace;
+		}
+		series.push({
+			date: d,
+			balance: round2(bal),
+			certain: round2(sure)
+		});
+	}
+	const low = (k) => series.reduce((m, s) => s[k] < m[k] ? s : m, series[0]);
+	const firstNeg = (k) => series.find((s) => s[k] < -.005) ?? null;
+	return {
+		start,
+		pace,
+		until,
+		events: events.sort((a, b) => a.date.localeCompare(b.date)),
+		series,
+		min: low("balance"),
+		minCertain: low("certain"),
+		negative: firstNeg("balance"),
+		negativeCertain: firstNeg("certain")
+	};
+}
 // src/lib/alerts.ts
 function computeAlerts(data, t = today()) {
 	const prefs = {
@@ -451,6 +536,18 @@ function computeAlerts(data, t = today()) {
 			});
 		}
 	}
+	if (prefs.bills) for (const d of debtDues(data, addDays(t, 3), t)) {
+		const n = diffDays(t, d.date), name = `Parcela ${d.debt.name}`;
+		out.push({
+			id: `divida:${d.debt.id}`,
+			kind: "bills",
+			level: n < 0 ? "alta" : "media",
+			to: "/dividas",
+			due: d.date,
+			text: brl(d.amount),
+			title: n < 0 ? `${name} está atrasada` : n === 0 ? `${name} vence hoje` : n === 1 ? `${name} vence amanhã` : `${name} vence em ${n} dias`
+		});
+	}
 	if (prefs.budget) for (const r of budgetRows(data, t)) {
 		if (!r.budget || r.pct < .8) continue;
 		out.push({
@@ -474,14 +571,14 @@ function computeAlerts(data, t = today()) {
 		});
 	}
 	if (prefs.projection) {
-		const p = projection(data, t);
-		if (p.min.balance < 0) out.push({
-			id: `proj:${t.slice(0, 7)}`,
+		const f = cashflow(data, t, 30);
+		if (f.negative) out.push({
+			id: `proj:${f.negative.date.slice(0, 7)}`,
 			kind: "projection",
 			level: "alta",
-			to: "/gastar",
-			title: "Seu saldo projetado pode ficar negativo",
-			text: `Por volta do dia ${parts(p.min.date).d}: ${brl(p.min.balance)}`
+			to: "/prevencao",
+			title: `Pode faltar dinheiro em ${fmtDate(f.negative.date).slice(0, 5)}`,
+			text: `Faltam até ${brl(-f.min.balance)}. Veja o que fazer.`
 		});
 	}
 	if (prefs.goals) for (const g of data.goals) {

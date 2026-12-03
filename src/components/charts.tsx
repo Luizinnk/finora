@@ -1,5 +1,5 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts'
-import { brl, compact, fmtMonthShort, parts } from '@/lib/format'
+import { brl, compact, fmtMonthShort, parts, fmtDayMonth } from '@/lib/format'
 import { useStore } from '@/lib/store'
 
 export const SERIES = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)', 'var(--chart-7)', 'var(--chart-8)']
@@ -52,6 +52,31 @@ export function CategoryDonut({ data }: { data: { name: string; value: number }[
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** Saldo previsto dia a dia, com a linha do zero para enxergar quando falta dinheiro. */
+export function CashflowChart({ data }: { data: { date: string; balance: number }[] }) {
+  const { hidden } = useStore()
+  return (
+    <div className="h-56">
+      <ResponsiveContainer>
+        <AreaChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="cf" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+          <XAxis dataKey="date" tickFormatter={fmtDayMonth} tick={axis} axisLine={false} tickLine={false} minTickGap={40} />
+          <YAxis tickFormatter={yTick(hidden)} tick={axis} axisLine={false} tickLine={false} width={44} />
+          <Tooltip content={<Tip fmtLabel={fmtDayMonth} />} />
+          <ReferenceLine y={0} stroke="var(--negative)" strokeDasharray="4 4" />
+          <Area type="stepAfter" dataKey="balance" name="Saldo previsto" stroke="var(--primary)" strokeWidth={2} fill="url(#cf)" dot={false} activeDot={{ r: 4 }} />
+        </AreaChart>
+      </ResponsiveContainer>
     </div>
   )
 }

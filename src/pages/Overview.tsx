@@ -10,18 +10,20 @@ import { IncomeExpenseChart } from '@/components/charts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useTxDialog } from '@/components/TxDialog'
 import { useActions } from '@/components/actions'
+import { risks } from '@/lib/risk'
+import { STATUS } from '@/pages/Prevention'
 import { RemindersBanner } from '@/components/RemindersBanner'
 import { cn } from '@/lib/utils'
 
 function Tile({ q, children, sub, to, icon: Icon, tone }: { q: string; children: ReactNode; sub?: ReactNode; to?: string; icon: typeof Wallet; tone?: 'primary' }) {
   const body = (
     <>
-      <p className={cn('flex items-center gap-1.5 text-sm text-muted-foreground', tone === 'primary' && 'text-accent-foreground')}><Icon className="size-4 shrink-0" /> {q}</p>
-      <div className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-[28px]">{children}</div>
+      <p className={cn('flex items-start gap-1.5 text-sm leading-snug text-muted-foreground', tone === 'primary' && 'text-accent-foreground')}><Icon className="mt-0.5 size-4 shrink-0" /> {q}</p>
+      <div className="mt-1.5 text-[clamp(1rem,4.9vw,1.75rem)] font-semibold tracking-tight">{children}</div>
       {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
     </>
   )
-  const cls = cn('block rounded-2xl border bg-card p-4 sm:p-5', tone === 'primary' && 'border-primary/30 bg-gradient-to-br from-accent to-card', to && 'transition hover:shadow-md')
+  const cls = cn('block rounded-2xl border bg-card p-3.5 sm:p-5', tone === 'primary' && 'border-primary/30 bg-gradient-to-br from-accent to-card', to && 'transition hover:shadow-md')
   return to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>
 }
 
@@ -36,18 +38,19 @@ export function Overview() {
     const ms = monthStart(t)
     return {
       mm: monthMetrics(data, t), s: safeToSpend(data, t), b: balances(data, '9999-12-31', t), series: monthSeries(data, 6, t),
-      up: upcoming(data, 30, t).filter((u) => u.kind !== 'receber').slice(0, 5), insights: todayInsights(data, t), pay: toPay(data, t),
+      up: upcoming(data, 30, t).filter((u) => u.kind !== 'receber').slice(0, 5), insights: todayInsights(data, t), pay: toPay(data, t), risk: risks(data, t),
       saved: sum(data.allocations.filter((a) => a.date >= ms && a.date <= t).map((a) => a.amount)),
     }
   }, [data, t])
   const idx = useMemo(() => catIndex(data.categories), [data.categories])
   const { mm, s, b } = calc
+  const S = STATUS[calc.risk.status]
   const firstName = data.profile.display_name?.split(' ')[0]
   const accounts = data.accounts.filter((a) => !a.archived)
   const nAcc = accounts.filter((a) => a.kind !== 'investimento').length
   const cards = data.cards.filter((c) => !c.archived)
   const last = [...data.transactions].filter((x) => x.status === 'pago' && x.date <= t).sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 5)
-  const leftover = mm.income - mm.expenses
+  const leftover = mm.income - mm.expensesPaid
 
   if (!data.transactions.length && !data.accounts.length) {
     return (
@@ -68,13 +71,18 @@ export function Overview() {
         <Button size="lg" onClick={openQuick} className="hidden md:inline-flex"><Plus /> Adicionar movimentação</Button>
       </div>
       <RemindersBanner />
+      <Link to="/prevencao" className={cn('mb-3 flex items-center gap-3 rounded-2xl border-2 bg-card p-4', S.cls)}>
+        <S.icon className={cn('size-7 shrink-0', S.ink)} />
+        <span className="min-w-0 flex-1"><b className={cn('block', S.ink)}>{S.title}</b><span className={cn('block text-sm text-muted-foreground', hidden && 'money-hidden')}>{calc.risk.list[0]?.title ?? S.text}{calc.risk.list.length > 1 ? ` · e mais ${calc.risk.list.length - 1}` : ''}</span></span>
+        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Tile q="Quanto dinheiro eu tenho?" icon={Wallet} to="/contas" sub={`em ${nAcc} ${plural(nAcc, 'conta', 'contas')}`}><Money value={b.available} tone={b.available < 0 ? 'neg' : undefined} /></Tile>
         <Tile q="Quanto posso gastar?" icon={Gauge} to="/gastar" tone="primary" sub={s.free > 0 ? <>até o fim do mês · cerca de <Money value={s.perDay} /> por dia</> : <span className="text-negative">sem folga este mês</span>}><Money value={s.perMonth} /></Tile>
         <Tile q="Quanto falta pagar?" icon={CalendarClock} to="/calendario" sub={`próximos 30 dias · ${calc.pay.count} ${plural(calc.pay.count, 'conta ou fatura', 'contas e faturas')}`}><Money value={calc.pay.total} /></Tile>
         <Tile q="Entrou neste mês" icon={ArrowDownLeft} to="/extrato" sub={mm.incomePending ? <>e mais <Money value={mm.incomePending} /> para receber</> : 'dinheiro que entrou'}><Flow value={mm.income} dir="in" /></Tile>
-        <Tile q="Saiu neste mês" icon={ArrowUpRight} to="/extrato" sub="inclui compras no cartão"><Flow value={mm.expenses} dir="out" /></Tile>
+        <Tile q="Saiu neste mês" icon={ArrowUpRight} to="/extrato" sub="inclui compras no cartão"><Flow value={mm.expensesPaid} dir="out" /></Tile>
         <Tile q="Quanto consegui guardar?" icon={PiggyBank} to="/metas" sub={calc.saved > 0 ? <>separado para metas: <Money value={calc.saved} /></> : leftover >= 0 ? 'o que sobrou do que entrou' : <span className="text-negative">saiu mais do que entrou</span>}>
           <Money value={Math.max(leftover, calc.saved, 0)} />
         </Tile>
@@ -103,9 +111,12 @@ export function Overview() {
                     <p className="truncate">{u.label}</p>
                     <p className={cn('text-xs', u.status === 'vencida' ? 'text-negative' : 'text-muted-foreground')}>{u.status === 'vencida' ? 'atrasada' : u.status === 'previsto' ? `previsto · ${relDay(u.date)}` : relDay(u.date)}</p>
                   </div>
-                  <Flow value={u.amount} dir="out" className="text-sm font-medium" />
-                  {u.tx && <Button size="sm" variant="outline" onClick={() => markPaid(u.tx!)}>Paguei</Button>}
-                  {u.invoice && <Button size="sm" variant="outline" onClick={() => payInvoice(u.invoice!)}>Pagar</Button>}
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                    <Flow value={u.amount} dir="out" className="text-sm font-medium" />
+                    {u.tx && <Button size="sm" variant="outline" onClick={() => markPaid(u.tx!)}>Paguei</Button>}
+                    {u.invoice && <Button size="sm" variant="outline" onClick={() => payInvoice(u.invoice!)}>Pagar</Button>}
+                    {u.debt && <Link to="/dividas" className={buttonVariants({ size: 'sm', variant: 'outline' })}>Pagar</Link>}
+                  </div>
                 </li>
               ))}
             </ul>

@@ -169,11 +169,11 @@ export function Automations() {
         <Panel className="mt-4" title="Últimos eventos recebidos">
           <ul className="divide-y text-sm">
             {events.map((e) => (
-              <li key={e.id} className="flex items-center gap-3 py-2">
+              <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
                 <span className="w-24 shrink-0 text-xs text-muted-foreground">{new Date(e.received_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                 <span className="min-w-0 flex-1 truncate">{e.parsed?.counterpart || e.bank || '—'}{e.detail ? <span className="text-xs text-muted-foreground"> · {e.detail}</span> : null}</span>
                 {e.parsed?.amount ? <Flow value={e.parsed.amount} dir={e.parsed.direction === 'entrada' ? 'in' : 'out'} className="text-sm" /> : null}
-                <span className={cn('w-32 shrink-0 text-right text-xs font-medium', OUTCOME[e.outcome]?.cls)}>{OUTCOME[e.outcome]?.label ?? e.outcome}</span>
+                <span className={cn('w-full shrink-0 text-right text-xs font-medium sm:w-32', OUTCOME[e.outcome]?.cls)}>{OUTCOME[e.outcome]?.label ?? e.outcome}</span>
               </li>
             ))}
           </ul>
@@ -189,7 +189,7 @@ export function Automations() {
           <p>Com o Open Finance, o seu banco envia saldos, extratos, cartões e faturas direto para o FINORA, depois que <b className="text-foreground">você autoriza no aplicativo do próprio banco</b>. O FINORA nunca pede a sua senha bancária.</p>
           <p>Para ligar, é preciso <b className="text-foreground">contratar um provedor autorizado pelo Banco Central</b> (por exemplo Pluggy ou Belvo) e guardar as credenciais dele no servidor. Isso ainda não foi feito, então este recurso está <b className="text-foreground">desligado</b>. Nada aqui finge estar conectado.</p>
         </div>
-        <Button className="mt-3" variant="outline" disabled>Conectar banco · indisponível até a contratação</Button>
+        <Button className="mt-3 h-auto w-full whitespace-normal py-2 sm:w-auto" variant="outline" disabled>Conectar banco · indisponível até a contratação</Button>
       </Panel>
 
       <AddDevice open={adding} onClose={() => setAdding(false)} onCreated={(token, kind) => { setAdding(false); setCreated({ token, kind }); load() }} />

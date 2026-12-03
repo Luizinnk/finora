@@ -102,7 +102,7 @@ export function Reports() {
           <p className="mt-2 text-sm text-muted-foreground">Você conseguiu guardar {cur.inc ? pct((cur.inc - cur.cons) / cur.inc) : '–'} do que entrou ({brl(cur.inc - cur.cons)}).</p>
         </Panel>
         <Panel title="Tudo o que você tem" action={<span className="text-xs text-muted-foreground">contas + investimentos − cartões</span>}>
-          <div className="flex items-end gap-6 text-sm">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-2 text-sm">
             <div><p className="text-xs text-muted-foreground">No início</p><Money value={nwStart} className="text-lg font-semibold" /></div>
             <div><p className="text-xs text-muted-foreground">No fim</p><Money value={nwEnd} className="text-lg font-semibold" /></div>
             <div><p className="text-xs text-muted-foreground">Variação</p><Money value={nwEnd - nwStart} tone="auto" signed className="text-lg font-semibold" /></div>

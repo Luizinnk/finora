@@ -18,6 +18,7 @@ import { TxDetails } from '@/components/TxDetails'
 import { useRuleOffer } from '@/components/rules'
 import { KIND_TEXT, cardLabel, kindOf, statusLabel, txDir, type Kind } from '@/lib/txlabels'
 import { toCSV, toPDF, toXLSX, type Cell } from '@/lib/exporter'
+import { paidPatch } from '@/lib/txbuild'
 import { cn } from '@/lib/utils'
 
 type Col = 'data' | 'hora' | 'descricao' | 'tipo' | 'categoria' | 'subcategoria' | 'conta' | 'forma' | 'valor' | 'parcela' | 'vencimento' | 'situacao' | 'origem' | 'obs' | 'comprovante'
@@ -165,7 +166,13 @@ export function Extrato() {
   const bulkPaid = async () => {
     const ids = [...sel].filter((id) => data.transactions.find((t) => t.id === id && t.status !== 'pago' && (t.type === 'despesa' || t.type === 'receita') && !t.card_id))
     if (!ids.length) return toast('Nenhuma das selecionadas está pendente.')
-    try { await updateManyTx(ids, { status: 'pago' }); toast.success(`${ids.length} marcadas como pagas/recebidas.`); setSel(new Set()) } catch (e) { fail(e) }
+    try {
+      const early = data.transactions.filter((x) => ids.includes(x.id) && x.date > t) // pagas antes do vencimento: valem hoje
+      const rest = ids.filter((id) => !early.some((x) => x.id === id))
+      if (rest.length) await updateManyTx(rest, { status: 'pago' })
+      for (const x of early) await updateTx(x.id, paidPatch(x, data.cards, t))
+      toast.success(`${ids.length} marcadas como pagas/recebidas.`); setSel(new Set())
+    } catch (e) { fail(e) }
   }
 
   // ----- exportar -----
@@ -216,7 +223,7 @@ export function Extrato() {
       case 'parcela': return <span className="text-muted-foreground">{x.installment_total ? `${x.installment_no}/${x.installment_total}` : '—'}</span>
       case 'vencimento': { const d = dueOf(x); return <span className={cn('text-muted-foreground', d && d < t && x.status !== 'pago' && 'text-negative')}>{d ? fmtDate(d).slice(0, 5) : '—'}</span> }
       case 'situacao': return ed && !x.card_id ? (
-        <NSelect autoFocus defaultValue={x.status} className="h-8 text-xs" onBlur={() => setEdit(null)} onChange={(e) => save(x, { status: e.target.value as TxStatus })} aria-label="Situação">
+        <NSelect autoFocus defaultValue={x.status} className="h-8 text-xs" onBlur={() => setEdit(null)} onChange={(e) => save(x, e.target.value === 'pago' ? paidPatch(x, data.cards, t) : { status: e.target.value as TxStatus })} aria-label="Situação">
           <option value="pago">{x.type === 'receita' ? 'Recebido' : 'Pago'}</option><option value="pendente">{x.type === 'receita' ? 'Para receber' : 'Para pagar'}</option><option value="previsto">Previsto</option>
         </NSelect>) : <span className={cn('rounded-full px-2 py-0.5 text-[11px]', x.status === 'pago' ? 'bg-muted text-muted-foreground' : x.date < t ? 'bg-destructive/10 text-negative' : 'bg-warning/20 text-warning-ink')}>{x.status !== 'pago' && x.date < t ? 'Atrasado' : statusLabel(x)}</span>
       case 'origem': return <span className="text-xs text-muted-foreground">{SOURCE_LABEL[x.source ?? 'manual']}{x.confirmed_by === 'extrato' ? ' ✓' : ''}</span>
@@ -254,21 +261,22 @@ export function Extrato() {
           </div>
         )}
         <div className="relative min-w-48 flex-1">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar descrição, categoria, valor…" className="h-9 pl-8" aria-label="Pesquisar" />
         </div>
       </div>
 
       {/* tipo + ferramentas */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg border bg-card p-0.5 text-sm">
+      <div className="mb-3 grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="flex max-w-full overflow-x-auto rounded-lg border bg-card p-0.5 text-sm">
           {([['', 'Tudo'], ['entrada', 'Entradas'], ['saida', 'Saídas'], ['transferencia', 'Transferências'], ['estorno', 'Estornos']] as const).map(([v, l]) => (
-            <button key={v} onClick={() => setKind(v)} className={cn('rounded-md px-2.5 py-1', kind === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted', v === 'estorno' && 'hidden sm:block', v === 'transferencia' && 'hidden sm:block')}>{l}</button>
+            <button key={v} onClick={() => setKind(v)} className={cn('min-h-9 rounded-md px-2.5 py-1 whitespace-nowrap sm:min-h-0', kind === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>{l}</button>
           ))}
         </div>
+        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:contents [&>*]:shrink-0">
         <Popover>
           <PopoverTrigger render={<Button variant="outline" size="sm"><Filter /> Filtros{filtersOn ? ` (${filtersOn})` : ''}</Button>} />
-          <PopoverContent className="grid w-80 gap-2.5">
+          <PopoverContent className="grid max-h-[75dvh] w-[min(20rem,calc(100vw-2rem))] gap-2.5 overflow-y-auto">
             <NSelect value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Banco ou carteira"><option value="">Todos os bancos e carteiras</option>{data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}{data.cards.map((c) => <option key={c.id} value={c.id}>Cartão {c.name}</option>)}</NSelect>
             <NSelect value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Categoria"><option value="">Todas as categorias</option>{data.categories.filter((c) => !c.parent_id).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NSelect>
             <NSelect value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Forma de pagamento"><option value="">Qualquer forma de pagamento</option>{(Object.keys(PAY_LABEL) as PayMethod[]).map((m) => <option key={m} value={m}>{PAY_LABEL[m]}</option>)}</NSelect>
@@ -304,7 +312,8 @@ export function Extrato() {
           </PopoverContent>
         </Popover>
         <Button variant={selecting ? 'secondary' : 'ghost'} size="sm" onClick={() => { setSelecting(!selecting); setSel(new Set()) }}><CheckSquare /> Selecionar</Button>
-        <Button variant="ghost" size="sm" onClick={() => setTrashOpen(true)} title="Desfazer exclusões"><RotateCcw /> <span className="hidden sm:inline">Excluídas</span></Button>
+        <Button variant="ghost" size="sm" onClick={() => setTrashOpen(true)} title="Desfazer exclusões"><RotateCcw /> Excluídas</Button>
+        </div>
       </div>
 
       {/* resumo do filtro */}
@@ -339,7 +348,7 @@ export function Extrato() {
       ) : (
         <>
           {/* computador: tabela */}
-          <div className="hidden rounded-2xl border bg-card md:block">
+          <div className="hidden rounded-2xl border bg-card max-xl:overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead className="sticky top-14 z-[5] bg-card/95 backdrop-blur">
                 <tr className="border-b text-left text-xs text-muted-foreground">

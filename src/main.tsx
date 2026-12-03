@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { ThemeProvider } from '@/lib/theme'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { StoreProvider } from '@/lib/store'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -16,8 +17,8 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <StoreProvider>
         <TooltipProvider>
-          <App />
-          <Toaster position="top-center" richColors closeButton />
+          <ErrorBoundary><App /></ErrorBoundary>
+          <Toaster position="top-center" richColors closeButton mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 12px)', left: 16, right: 16 }} />
         </TooltipProvider>
       </StoreProvider>
     </ThemeProvider>

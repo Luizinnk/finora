@@ -6,7 +6,9 @@ import { cardInvoices, detectRecurring } from '@/lib/finance'
 import { isPlanned } from '@/lib/planned'
 import { addDays, addMonths, cap, daysIn, fmtDate, fmtDayMonth, fmtMonth, monthEnd, monthStart, parts, relDay, sum, today, weekday, ymd, WEEKDAYS } from '@/lib/format'
 import { EmptyState, Flow, Money, PageHeader, Panel } from '@/components/bits'
-import { Button } from '@/components/ui/button'
+import { Link } from 'react-router-dom'
+import { debtDues } from '@/lib/debts'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useActions } from '@/components/actions'
 import { useTxDialog } from '@/components/TxDialog'
 import { cardLabel } from '@/lib/txlabels'
@@ -14,7 +16,7 @@ import { cn } from '@/lib/utils'
 import type { Tx } from '@/lib/types'
 import type { Invoice } from '@/lib/finance'
 
-interface Ev { date: string; label: string; amount: number; kind: 'pagar' | 'receber' | 'fatura' | 'pago' | 'recebido' | 'meta'; tx?: Tx; inv?: Invoice; sub?: string; late?: boolean }
+interface Ev { date: string; label: string; amount: number; kind: 'pagar' | 'receber' | 'fatura' | 'pago' | 'recebido' | 'meta'; tx?: Tx; inv?: Invoice; debt?: boolean; sub?: string; late?: boolean }
 const DOT: Record<Ev['kind'], string> = { pagar: 'bg-negative', receber: 'bg-positive', fatura: 'bg-[var(--chart-1)]', pago: 'bg-muted-foreground/40', recebido: 'bg-positive/40', meta: 'bg-[var(--chart-7)]' }
 type Tab = 'pagar' | 'receber' | 'atrasado' | 'paguei' | 'recebi'
 
@@ -35,10 +37,11 @@ export function Calendar() {
     const invEv = (c: (typeof invoices)[number]['c'], inv: Invoice): Ev => ({ date: inv.due, label: `Fatura ${cardLabel(c.name)}`, amount: inv.remaining, kind: 'fatura', inv, sub: `${inv.items.length} compras`, late: inv.due < t })
     const open = data.transactions.filter((x) => x.status !== 'pago' && (x.type === 'despesa' || x.type === 'receita') && (!x.card_id || (x.status === 'previsto' && isPlanned(x))))
     const ev = (x: Tx, late = false): Ev => ({ date: x.date, label: x.description, amount: x.amount, kind: x.type === 'receita' ? 'receber' : 'pagar', tx: x, sub: sub(x), late })
+    const debts = debtDues(data, ahead, t).map((d): Ev => ({ date: d.date, label: `Parcela ${d.debt.name}`, amount: d.amount, kind: 'pagar', debt: true, sub: 'dívida', late: d.date < t }))
     return {
-      pagar: [...open.filter((x) => x.type === 'despesa' && x.date >= t && x.date <= ahead).map((x) => ev(x)), ...invoices.filter(({ inv }) => inv.remaining > 0 && inv.due >= t && inv.due <= ahead).map(({ c, inv }) => invEv(c, inv))].sort((a, b) => a.date.localeCompare(b.date)),
+      pagar: [...debts.filter((e) => !e.late), ...open.filter((x) => x.type === 'despesa' && x.date >= t && x.date <= ahead).map((x) => ev(x)), ...invoices.filter(({ inv }) => inv.remaining > 0 && inv.due >= t && inv.due <= ahead).map(({ c, inv }) => invEv(c, inv))].sort((a, b) => a.date.localeCompare(b.date)),
       receber: open.filter((x) => x.type === 'receita' && x.date >= t && x.date <= ahead).map((x) => ev(x)).sort((a, b) => a.date.localeCompare(b.date)),
-      atrasado: [...open.filter((x) => x.date < t && x.date >= back && !(x.status === 'previsto' && isPlanned(x) && x.type === 'despesa' && x.card_id)).map((x) => ev(x, true)), ...invoices.filter(({ inv }) => inv.remaining > 0 && inv.due < t).map(({ c, inv }) => invEv(c, inv))].sort((a, b) => a.date.localeCompare(b.date)),
+      atrasado: [...debts.filter((e) => e.late), ...open.filter((x) => x.date < t && x.date >= back && !(x.status === 'previsto' && isPlanned(x) && x.type === 'despesa' && x.card_id)).map((x) => ev(x, true)), ...invoices.filter(({ inv }) => inv.remaining > 0 && inv.due < t).map(({ c, inv }) => invEv(c, inv))].sort((a, b) => a.date.localeCompare(b.date)),
       paguei: data.transactions.filter((x) => x.status === 'pago' && ((x.type === 'despesa' && !x.card_id) || x.type === 'pagamento_fatura') && x.date >= ms && x.date <= me)
         .map((x): Ev => ({ date: x.date, label: x.description, amount: x.amount, kind: 'pago', tx: x, sub: sub(x) })).sort((a, b) => b.date.localeCompare(a.date)),
       recebi: data.transactions.filter((x) => x.status === 'pago' && x.type === 'receita' && !x.card_id && x.date >= ms && x.date <= me)
@@ -63,6 +66,7 @@ export function Calendar() {
       out.push({ date: x.date, label: x.description, amount: x.amount, kind: x.status === 'pago' ? (x.type === 'receita' ? 'recebido' : 'pago') : x.type === 'receita' ? 'receber' : 'pagar', tx: x, sub: sub(x) })
     }
     for (const c of data.cards) for (const inv of cardInvoices(c, data.transactions, t)) if (inv.due >= from && inv.due <= to && inv.total > 0) out.push({ date: inv.due, label: `Fatura ${cardLabel(c.name)}`, amount: inv.remaining || inv.total, kind: inv.remaining > 0 ? 'fatura' : 'pago', inv, sub: inv.remaining > 0 ? `${inv.items.length} compras` : 'paga' })
+    for (const d of debtDues(data, to, t)) if (d.date >= from) out.push({ date: d.date, label: `Parcela ${d.debt.name}`, amount: d.amount, kind: 'pagar', debt: true, sub: 'dívida' })
     for (const g of data.goals) if (g.deadline && g.deadline >= from && g.deadline <= to) out.push({ date: g.deadline, label: `Prazo da meta: ${g.name}`, amount: g.target, kind: 'meta' })
     return out
   }, [data, month, t])
@@ -84,9 +88,12 @@ export function Calendar() {
         <p className="truncate text-[15px]">{e.label}</p>
         <p className={cn('text-xs', e.late ? 'text-negative' : 'text-muted-foreground')}>{e.late ? `venceu ${relDay(e.date)}` : relDay(e.date)}{e.sub ? ` · ${e.sub}` : ''}</p>
       </button>
-      <Flow value={e.amount} dir={e.kind === 'receber' || e.kind === 'recebido' ? 'in' : 'out'} className={cn('font-semibold', (e.kind === 'pago' || e.kind === 'recebido') && 'opacity-70')} />
-      {e.tx && (e.kind === 'pagar' || e.kind === 'receber') && <Button size="sm" variant="outline" onClick={() => markPaid(e.tx!)}>{e.kind === 'receber' ? 'Recebi' : 'Paguei'}</Button>}
-      {e.inv && e.kind === 'fatura' && <Button size="sm" variant="outline" onClick={() => payInvoice(e.inv!)}>Pagar</Button>}
+      <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <Flow value={e.amount} dir={e.kind === 'receber' || e.kind === 'recebido' ? 'in' : 'out'} className={cn('font-semibold', (e.kind === 'pago' || e.kind === 'recebido') && 'opacity-70')} />
+        {e.tx && (e.kind === 'pagar' || e.kind === 'receber') && <Button size="sm" variant="outline" onClick={() => markPaid(e.tx!)}>{e.kind === 'receber' ? 'Recebi' : 'Paguei'}</Button>}
+        {e.inv && e.kind === 'fatura' && <Button size="sm" variant="outline" onClick={() => payInvoice(e.inv!)}>Pagar</Button>}
+        {e.debt && <Link to="/dividas" className={buttonVariants({ size: 'sm', variant: 'outline' })}>Pagar</Link>}
+      </div>
     </li>
   )
 
@@ -99,9 +106,9 @@ export function Calendar() {
         </>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-xl border bg-card p-1">
+        <div className="-mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:rounded-xl sm:border sm:bg-card sm:p-1">
           {TABS.map((x) => (
-            <button key={x.id} onClick={() => { setTab(x.id); setView('lista') }} className={cn('rounded-lg px-3 py-1.5 text-sm', tab === x.id && view === 'lista' ? 'bg-primary text-primary-foreground' : cn('hover:bg-muted', x.tone ?? 'text-muted-foreground'))}>
+            <button key={x.id} onClick={() => { setTab(x.id); setView('lista') }} className={cn('min-h-10 shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap sm:min-h-0', tab === x.id && view === 'lista' ? 'bg-primary text-primary-foreground' : cn('hover:bg-muted', x.tone ?? 'text-muted-foreground'))}>
               {x.label}{lists[x.id].length ? ` (${lists[x.id].length})` : ''}
             </button>
           ))}

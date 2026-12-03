@@ -131,7 +131,7 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
           account_id: isCard ? null : sourceId || null, card_id: card ? card.id : editing.type === 'pagamento_fatura' ? editing.card_id : null,
           to_account_id: type === 'transferencia' ? toAcc : null,
           invoice_month: card ? (editing.card_id === card.id && editing.invoice_month ? editing.invoice_month : invoiceMonthFor(card, date)) : editing.invoice_month,
-          payment_method: card ? 'credito' : method, status: card ? 'pago' : status, notes: notes.trim() || null, time: time ? `${time}:00` : null,
+          payment_method: card ? 'credito' : method, status: card ? (editing.status === 'previsto' && editing.card_id ? 'previsto' : 'pago') : status, notes: notes.trim() || null, time: time ? `${time}:00` : null,
         })
         toast.success('Movimentação atualizada.')
       } else {
@@ -166,16 +166,16 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
               setRefund(isRefund); setType(isRefund ? 'receita' : (v as TxType)); setCatAuto(false)
               if (!isRefund && v !== 'despesa' && source.startsWith('c:')) { const a = data.accounts.find((x) => !x.archived && x.kind !== 'investimento'); setSource(a ? `a:${a.id}` : '') }
               if (isRefund) { const r = data.categories.find((c) => !c.parent_id && c.name === 'Reembolsos'); setCat(r?.id ?? '') } else setCat('')
-            }} className="w-full [&>button]:flex-1"
+            }} className="w-full max-sm:grid max-sm:grid-cols-2 [&>button]:flex-1"
               options={[{ value: 'despesa', label: 'Saída' }, { value: 'receita', label: 'Entrada' }, { value: 'transferencia', label: 'Transferência' }, { value: 'estorno', label: 'Estorno' }]} />
           )}
           {refund && <p className="-mt-2 text-xs text-muted-foreground">Estorno é dinheiro de volta de uma compra. Se foi no cartão, escolha o cartão: abate a fatura e não conta como dinheiro que entrou.</p>}
-          <div className="grid grid-cols-[1fr_1fr_auto] gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto]">
             <Field label="Valor (R$)">
               <Input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" className="tnum text-lg font-semibold" />
             </Field>
             <Field label="Data"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
-            <Field label="Horário"><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-24" aria-label="Horário (opcional)" /></Field>
+            <Field label="Horário (opcional)" className="col-span-2 sm:col-span-1"><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="sm:w-28" /></Field>
           </div>
           <Field label="Descrição"><Input value={desc} onChange={(e) => onDesc(e.target.value)} placeholder={refund ? 'Ex.: Estorno da loja X' : type === 'receita' ? 'Ex.: Salário' : 'Ex.: Mercado, Uber, Netflix'} maxLength={140} /></Field>
           {type !== 'transferencia' && (
@@ -235,7 +235,7 @@ function TxDialog({ preset, onClose }: { preset: TxPreset | null; onClose: () =>
           )}
           <Field label="Observações (opcional)"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={500} /></Field>
           {err && <p className="text-sm text-negative" role="alert">{err}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t bg-popover px-4 py-3">
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
             <Button type="submit" size="lg" disabled={busy}>{editing ? 'Salvar' : 'Registrar'}</Button>
           </div>

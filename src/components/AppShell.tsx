@@ -17,7 +17,7 @@ export const NAV = [
   { to: '/', label: 'Início', short: 'Início', icon: House, match: [] as string[] },
   { to: '/extrato', label: 'Meu extrato', short: 'Extrato', icon: ReceiptText, match: ['/atencao'] },
   { to: '/contas', label: 'Minhas contas', short: 'Contas', icon: Landmark, match: ['/automacoes'] },
-  { to: '/planejamento', label: 'Planejamento', short: 'Planejar', icon: Target, match: ['/gastar', '/calendario', '/programados', '/metas', '/orcamentos', '/dividas', '/investimentos', '/assinaturas'] },
+  { to: '/planejamento', label: 'Planejamento', short: 'Planejar', icon: Target, match: ['/prevencao', '/gastar', '/calendario', '/programados', '/metas', '/orcamentos', '/dividas', '/investimentos', '/assinaturas'] },
   { to: '/relatorios', label: 'Relatórios', short: 'Relatórios', icon: ChartPie, match: [] },
   { to: '/configuracoes', label: 'Configurações', short: 'Ajustes', icon: Settings, match: [] },
 ]
@@ -154,7 +154,7 @@ function Shell({ children }: { children: ReactNode }) {
           <span className="hidden text-sm text-muted-foreground md:block">{data?.profile.display_name ? `Olá, ${data.profile.display_name.split(' ')[0]}` : ''}</span>
           <TopActions onBot={() => setBot(true)} />
         </header>
-        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 md:px-8 md:pb-16 animate-in fade-in-0 duration-300" key={loc.pathname}>{children}</main>
+        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] md:px-8 md:pb-16" key={loc.pathname}>{children}</main>
       </div>
 
       {/* assistente: disponível em qualquer tela */}

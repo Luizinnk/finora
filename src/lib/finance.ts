@@ -7,6 +7,7 @@
 // - Transferência entre contas próprias não é receita nem despesa.
 // - Status: pago (efetivado), pendente (confirmado, a pagar/receber), previsto (estimativa).
 import type { Account, Card, Category, CatKind, DataSet, Goal, GoalAllocation, Tx } from './types'
+import { debtDues, type DebtDue } from './debts'
 import { addDays, addMonths, daysIn, diffDays, monthEnd, monthStart, norm, parts, round2, sum, today as todayFn, ymd } from './format'
 
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
@@ -161,6 +162,7 @@ export interface MonthMetrics {
   incomePending: number // confirmadas a receber
   incomeForecast: number // apenas previstas
   expenses: number // pagas + pendentes (inclui cartão)
+  expensesPaid: number // só o que já saiu (compras no cartão incluídas)
   expensesForecast: number // previstas
   essential: number
   lifestyle: number
@@ -173,7 +175,7 @@ export interface MonthMetrics {
 export function monthMetrics(data: DataSet, month: string): MonthMetrics {
   const idx = catIndex(data.categories)
   const from = monthStart(month), to = monthEnd(month)
-  let income = 0, incomePending = 0, incomeForecast = 0, expenses = 0, expensesForecast = 0
+  let income = 0, incomePending = 0, incomeForecast = 0, expenses = 0, expensesPaid = 0, expensesForecast = 0
   let essential = 0, lifestyle = 0, investment = 0
   const byCategory = new Map<string, number>()
   for (const x of data.transactions) {
@@ -185,6 +187,7 @@ export function monthMetrics(data: DataSet, month: string): MonthMetrics {
     } else if (x.type === 'despesa') {
       if (x.status === 'previsto') { expensesForecast += x.amount; continue }
       expenses += x.amount
+      if (x.status === 'pago') expensesPaid += x.amount // o que já saiu de verdade (compras no cartão incluídas)
       const k = kindOf(x, idx)
       if (k === 'essencial') essential += x.amount
       else if (k === 'investimento') investment += x.amount
@@ -197,7 +200,7 @@ export function monthMetrics(data: DataSet, month: string): MonthMetrics {
   const consumption = essential + lifestyle
   return {
     month: from, income: round2(income), incomePending: round2(incomePending), incomeForecast: round2(incomeForecast),
-    expenses: round2(expenses), expensesForecast: round2(expensesForecast),
+    expenses: round2(expenses), expensesPaid: round2(expensesPaid), expensesForecast: round2(expensesForecast),
     essential: round2(essential), lifestyle: round2(lifestyle), investment: round2(investment),
     consumption: round2(consumption), savings: round2(totalIncome - consumption), byCategory,
   }
@@ -274,13 +277,14 @@ export interface Upcoming {
   status: 'pendente' | 'previsto' | 'vencida' | 'fechada' | 'aberta'
   tx?: Tx
   invoice?: Invoice
+  debt?: DebtDue
 }
 export function upcoming(data: DataSet, days = 30, t = todayFn()): Upcoming[] {
   const until = addDays(t, days), since = addDays(t, -60)
   const out: Upcoming[] = []
   for (const x of data.transactions) {
     if (x.status === 'pago' || (x.card_id && !(x.status === 'previsto' && x.recurrence === 'nenhuma' && !x.installment_group)) || x.date > until || x.date < since) continue
-    if (x.type === 'despesa') out.push({ date: x.date, label: x.description, amount: x.amount, kind: 'pagar', status: x.status === 'pendente' && x.date < t ? 'vencida' : x.status, tx: x })
+    if (x.type === 'despesa') out.push({ date: x.date, label: x.description, amount: x.amount, kind: 'pagar', status: x.date < t && (x.status === 'pendente' || x.recurrence !== 'nenhuma') ? 'vencida' : x.status, tx: x })
     else if (x.type === 'receita') out.push({ date: x.date, label: x.description, amount: x.amount, kind: 'receber', status: x.status, tx: x })
   }
   for (const c of data.cards) {
@@ -290,6 +294,7 @@ export function upcoming(data: DataSet, days = 30, t = todayFn()): Upcoming[] {
       out.push({ date: inv.due, label: `Fatura ${c.name}`, amount: inv.remaining, kind: 'fatura', status: inv.status === 'paga' ? 'fechada' : inv.status, invoice: inv })
     }
   }
+  for (const d of debtDues(data, until, t)) out.push({ date: d.date, label: `Parcela ${d.debt.name}`, amount: d.amount, kind: 'pagar', status: d.date < t ? 'vencida' : 'pendente', debt: d })
   return out.sort((a, b) => a.date.localeCompare(b.date))
 }
 
@@ -311,6 +316,19 @@ export function safeToSpend(data: DataSet, t = todayFn()) {
     if (c.archived) continue
     for (const inv of cardInvoices(c, data.transactions, t)) if (inv.due <= eom && inv.remaining > 0) invoices += inv.remaining
   }
+  const debtsDue = sum(debtDues(data, eom, t).map((d) => d.amount))
+  bills += debtsDue
+  // contas que vencem logo depois do fim do mês, antes do próximo dinheiro entrar (até 15 dias):
+  // sem isto, no dia 30 o aluguel do dia 5 pareceria dinheiro livre
+  const nextIncome = data.transactions.filter((x) => x.type === 'receita' && x.status !== 'pago' && !x.card_id && x.date > t).map((x) => x.date).sort()[0]
+  const limit = addDays(eom, 15)
+  const before = nextIncome && nextIncome > eom && nextIncome <= limit ? addDays(nextIncome, -1) : nextIncome && nextIncome <= eom ? eom : limit
+  let early = 0
+  if (before > eom) {
+    for (const x of data.transactions) if (x.type === 'despesa' && x.status !== 'pago' && !x.card_id && x.date > eom && x.date <= before) early += x.amount
+    for (const c of data.cards) if (!c.archived) for (const inv of cardInvoices(c, data.transactions, t)) if (inv.remaining > 0 && inv.due > eom && inv.due <= before) early += inv.remaining
+    early += sum(debtDues(data, before, t).filter((d) => d.date > eom).map((d) => d.amount))
+  }
   let goalsMonth = 0
   for (const g of data.goals) {
     if (g.archived) continue
@@ -324,8 +342,9 @@ export function safeToSpend(data: DataSet, t = todayFn()) {
     { label: 'Saldo nas contas', amount: b.available, sign: 1, note: 'Soma das contas (sem investimentos), só com o que já foi pago ou recebido.' },
     { label: 'Reservado para metas', amount: b.reserved, sign: -1, note: 'Dinheiro que você separou virtualmente para as suas metas (inclui a reserva de emergência).' },
     { label: 'Receitas confirmadas a receber', amount: round2(incomeConfirmed), sign: 1, note: 'Receitas marcadas como pendentes até o fim do mês.' },
-    { label: 'Contas a pagar', amount: round2(bills), sign: -1, note: 'Despesas pendentes ou previstas até o fim do mês (inclui as atrasadas e as recorrentes).' },
+    { label: 'Contas a pagar', amount: round2(bills), sign: -1, note: 'Contas pendentes ou previstas até o fim do mês (inclui atrasadas, as que se repetem e parcelas de dívidas).' },
     { label: 'Faturas de cartão a vencer', amount: round2(invoices), sign: -1, note: 'O que falta pagar das faturas que vencem até o fim do mês.' },
+    ...(early > 0 ? [{ label: 'Contas antes do próximo dinheiro entrar', amount: round2(early), sign: -1 as const, note: `Vencem no começo do mês que vem (até ${before.slice(8)}/${before.slice(5, 7)}), antes de entrar dinheiro novo.` }] : []),
     { label: 'Aportes das metas no mês', amount: round2(goalsMonth), sign: -1, note: 'O que ainda falta separar neste mês para as metas com prazo.' },
     { label: 'Margem de segurança', amount: margin, sign: -1, note: `${p.safety_margin_pct}% da renda do mês, para imprevistos (ajuste em Configurações).` },
   ]
@@ -361,6 +380,7 @@ export function projection(data: DataSet, t = todayFn()) {
     else if (x.type === 'despesa') add(x.date, -x.amount)
   }
   for (const c of data.cards) for (const inv of cardInvoices(c, data.transactions, t)) if (inv.due <= eom && inv.remaining > 0) add(inv.due, -inv.remaining)
+  for (const d of debtDues(data, eom, t)) add(d.date, -d.amount)
   const series: { date: string; balance: number }[] = []
   let bal = b.available
   for (let d = t; d <= eom; d = addDays(d, 1)) {

@@ -155,6 +155,24 @@
   html { -webkit-tap-highlight-color: transparent; }
   body { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
 }
+@layer base {
+  /* itens de grade podem encolher: sem isto, um texto longo empurra a tela inteira para fora no celular */
+  .grid > * { min-width: 0; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  /* abaixo de 16px o iPhone dá zoom sozinho ao tocar no campo */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select { min-height: 2.75rem; }
+  /* área de toque confortável para o dedo */
+  [class~="group/button"] { min-height: 2.5rem; }
+  [class~="group/button"][class~="size-6"], [class~="group/button"][class~="size-7"], [class~="group/button"][class~="size-8"], [class~="group/button"][class~="size-9"] { min-width: 2.5rem; }
+  [role="radiogroup"] > button { min-height: 2.5rem; }
+  /* no iPhone, campos de data e hora ignoram a largura e vazam para fora */
+  input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+  [role="radiogroup"] { max-width: 100%; overflow-x: auto; }
+  [role="radiogroup"] > button { white-space: nowrap; }
+  input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+}
 @layer utilities {
   .tnum { font-variant-numeric: tabular-nums; }
   .safe-top { padding-top: env(safe-area-inset-top); }

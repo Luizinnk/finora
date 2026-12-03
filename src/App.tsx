@@ -16,6 +16,7 @@ import { Goals } from '@/pages/Goals'
 import { Planned } from '@/pages/Planned'
 import { Planning } from '@/pages/Planning'
 import { Debts } from '@/pages/Debts'
+import { Prevention } from '@/pages/Prevention'
 import { Attention } from '@/pages/Attention'
 import { Automations } from '@/pages/Automations'
 import { Subscriptions } from '@/pages/Subscriptions'
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="programados" element={<Planned />} />
           <Route path="planejamento" element={<Planning />} />
           <Route path="dividas" element={<Debts />} />
+          <Route path="prevencao" element={<Prevention />} />
           <Route path="atencao" element={<Attention />} />
           <Route path="automacoes" element={<Automations />} />
           <Route path="assinaturas" element={<Subscriptions />} />

@@ -23,7 +23,7 @@ export function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <Mark />
-      {!compact && <span className="text-[17px] font-semibold tracking-[0.14em]">FINORA</span>}
+      {!compact && <span className="text-[17px] font-semibold tracking-[0.14em] max-[374px]:hidden">FINORA</span>}
     </span>
   )
 }

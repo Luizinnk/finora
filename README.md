@@ -16,7 +16,7 @@ Seis áreas, com linguagem simples e um botão fixo **Adicionar movimentação**
    - edição direto na tabela, seleção múltipla com troca de categoria em massa, exportação (Excel, CSV, PDF) e resumo do filtro;
    - histórico de alterações de cada movimentação, comprovante anexado e “Excluídas” para desfazer exclusões (30 dias).
 3. **Minhas contas** — bancos, carteiras, dinheiro e cartões (limite, fatura atual, próximas, parcelas, comprometido). Inclui **Registro automático e bancos** com o status de cada automação.
-4. **Planejamento** — quanto posso gastar, contas a pagar e receber (preciso pagar, tenho para receber, já paguei, já recebi, está atrasado, calendário, contas que se repetem), gastos programados, metas, orçamentos, **dívidas**, assinaturas e investimentos.
+4. **Planejamento** — **prevenção** (próximos 60 dias: quando pode faltar dinheiro, contas que dependem de entrada não confirmada, atrasos, limite do cartão, orçamento que vai estourar, conta que sumiu, dados desatualizados, com o que fazer e a simulação “e se eu gastar?”), quanto posso gastar, contas a pagar e receber (preciso pagar, tenho para receber, já paguei, já recebi, está atrasado, calendário, contas que se repetem), gastos programados, metas, orçamentos, **dívidas**, assinaturas e investimentos.
 5. **Relatórios** — entrou e saiu, resultado, maiores gastos, gastos por categoria (toque para ver as movimentações), contas futuras, tudo o que você tem, saúde financeira e oportunidades de economia.
 6. **Configurações** — perfil, tema, notificações (lembretes com o app fechado), categorias, **regras automáticas** em linguagem simples, integrações e privacidade (LGPD).
 

@@ -91,7 +91,7 @@ export function Planned() {
     const d = parts(x.date)
     const how = x.card_id ? data.cards.find((c) => c.id === x.card_id)?.name : x.account_id ? data.accounts.find((a) => a.id === x.account_id)?.name : null
     return (
-      <li className="flex items-center gap-3 py-3">
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
         <div className={cn('grid size-12 shrink-0 place-items-center rounded-xl border text-center leading-none', i.late ? 'border-destructive/40 bg-destructive/10 text-negative' : 'bg-muted/50')}>
           <span className="text-base font-semibold">{d.d}</span>
           <span className="text-[10px] uppercase text-muted-foreground">{MONTHS_SHORT[d.m]}</span>
@@ -101,13 +101,14 @@ export function Planned() {
           <p className="truncate text-xs text-muted-foreground">
             {catLabel(x.category_id, idx)} · {i.late ? `era ${relDay(x.date)}` : i.days > 6 ? `em ${i.days} dias` : relDay(x.date)}{how ? ` · ${how}` : ''}
           </p>
+          {!i.late && i.months > 1 && <p className="text-xs text-muted-foreground sm:hidden">guarde <Money value={i.perMonth} />/mês</p>}
           {x.notes && <p className="truncate text-xs text-muted-foreground">{x.notes}</p>}
         </div>
         <div className="text-right">
           <Money value={x.amount} className="text-sm font-semibold" />
-          {!i.late && i.months > 1 && <p className="text-xs text-muted-foreground">guarde <Money value={i.perMonth} />/mês</p>}
+          {!i.late && i.months > 1 && <p className="hidden text-xs text-muted-foreground sm:block">guarde <Money value={i.perMonth} />/mês</p>}
         </div>
-        <div className="flex shrink-0 gap-0.5">
+        <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
           <Button variant="ghost" size="icon-sm" aria-label={`Já paguei ${x.description}`} title="Já comprei / paguei" onClick={() => paid(i)}><Check /></Button>
           <Button variant="ghost" size="icon-sm" aria-label={`Editar ${x.description}`} title="Editar" onClick={() => openTx({ id: x.id })}><Pencil /></Button>
           <Button variant="ghost" size="icon-sm" aria-label={`Remover ${x.description}`} title="Remover" onClick={() => remove(i)}><Trash2 /></Button>
@@ -161,7 +162,7 @@ export function Planned() {
 
         <div className="grid content-start gap-4">
           {p.items.length > 0 && (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
               <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Próximos 12 meses</p><Money value={p.totalYear} className="mt-1 block text-lg font-semibold" /></div>
               <div className="rounded-2xl border bg-card p-4"><p className="flex items-center gap-1 text-xs text-muted-foreground"><PiggyBank className="size-3.5" /> Guardar por mês</p><Money value={p.perMonth} className="mt-1 block text-lg font-semibold" /></div>
               <div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Próximo</p><p className="mt-1 truncate text-sm font-semibold">{p.next ? p.next.tx.description : '—'}</p>{p.next && <p className="text-xs text-muted-foreground">{p.next.days > 6 ? `em ${p.next.days} dias` : relDay(p.next.tx.date)}</p>}</div>

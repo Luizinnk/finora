@@ -3,6 +3,7 @@ import type { Invoice } from '@/lib/finance'
 import type { Tx } from '@/lib/types'
 import { brl, today } from '@/lib/format'
 import { fail, useStore } from '@/lib/store'
+import { paidPatch } from '@/lib/txbuild'
 
 /** Ações comuns: pagar fatura, marcar como pago. */
 export function useActions() {
@@ -22,8 +23,8 @@ export function useActions() {
   }
   const markPaid = async (tx: Tx) => {
     try {
-      await updateTx(tx.id, { status: 'pago' })
-      toast.success(`${tx.type === 'receita' ? 'Recebido' : 'Pago'}: ${tx.description}.`, { action: { label: 'Desfazer', onClick: () => updateTx(tx.id, { status: tx.status }).catch(fail) } })
+      await updateTx(tx.id, paidPatch(tx, data?.cards ?? []))
+      toast.success(`${tx.type === 'receita' ? 'Recebido' : 'Pago'}: ${tx.description}.`, { action: { label: 'Desfazer', onClick: () => updateTx(tx.id, { status: tx.status, date: tx.date, invoice_month: tx.invoice_month }).catch(fail) } })
     } catch (e) { fail(e) }
   }
   return { payInvoice, markPaid }

@@ -177,8 +177,8 @@ export function Accounts() {
               const Icon = KIND_ICON[a.kind]
               return (
                 <li key={a.id} className={`flex items-center gap-3 py-3 ${a.archived ? 'opacity-50' : ''}`}>
-                  <span className="flex size-9 items-center justify-center rounded-full bg-muted"><Icon className="size-4" /></span>
-                  <div className="flex-1"><p className="text-sm font-medium">{a.name}{a.archived && ' (arquivada)'}</p><p className="text-xs text-muted-foreground">{ACCOUNT_KIND_LABEL[a.kind]}</p></div>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="size-4" /></span>
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{a.name}{a.archived && ' (arquivada)'}</p><p className="text-xs text-muted-foreground">{ACCOUNT_KIND_LABEL[a.kind]}</p></div>
                   <Money value={b.byAccount.get(a.id) ?? 0} tone={(b.byAccount.get(a.id) ?? 0) < 0 ? 'neg' : undefined} className="font-semibold" />
                   <Button variant="ghost" size="icon-sm" onClick={() => setAcc(a)} aria-label={`Editar ${a.name}`}><Pencil /></Button>
                 </li>

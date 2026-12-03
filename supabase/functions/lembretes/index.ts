@@ -14,7 +14,7 @@ const VAPID_PUBLIC = 'BBA1aRp9Jh_OqoFGGtH139Pon0CeH3j2QQnX08pBqOXFyTPbp7SVzevITw
 const SUBJECT = 'https://luizinnk.github.io/finora/'
 const APP = '/finora/'
 const ORIGINS = ['https://luizinnk.github.io', 'http://localhost:5174']
-const NUMERIC = ['opening_balance', 'limit_amount', 'target', 'amount', 'monthly_income', 'safety_margin_pct']
+const NUMERIC = ['opening_balance', 'limit_amount', 'target', 'amount', 'monthly_income', 'safety_margin_pct', 'amount_total', 'monthly_payment', 'interest_month']
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -42,13 +42,13 @@ async function carregar(userId: string) {
     }
     return out
   }
-  const [{ data: profile }, accounts, cards, categories, goals, allocations, transactions, budgets] = await Promise.all([
+  const [{ data: profile }, accounts, cards, categories, goals, allocations, transactions, budgets, debts] = await Promise.all([
     admin.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    tabela('accounts'), tabela('cards'), tabela('categories'), tabela('goals'), tabela('goal_allocations'), tabela('transactions'), tabela('budgets'),
+    tabela('accounts'), tabela('cards'), tabela('categories'), tabela('goals'), tabela('goal_allocations'), tabela('transactions'), tabela('budgets'), tabela('debts'),
   ])
   if (!profile) return null
   return {
-    profile: fixNums(profile), accounts, cards, categories, goals, allocations, budgets, rules: [],
+    profile: fixNums(profile), accounts, cards, categories, goals, allocations, budgets, debts, rules: [],
     // deno-lint-ignore no-explicit-any
     transactions: (transactions as any[]).sort((a, b) => a.date.localeCompare(b.date)),
   }

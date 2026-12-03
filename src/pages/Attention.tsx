@@ -77,7 +77,7 @@ export function Attention() {
                 {(i.kind === 'revisar' || i.kind === 'sem_categoria') && (
                   <>
                     {i.suggestion && <Button size="sm" onClick={() => setCategory(i, i.suggestion!)}><Sparkles /> Usar “{catLabel(i.suggestion, idx)}”</Button>}
-                    <NSelect defaultValue="" onChange={(e) => e.target.value && setCategory(i, e.target.value)} className="h-8 w-auto text-sm" aria-label="Escolher categoria">
+                    <NSelect defaultValue="" onChange={(e) => e.target.value && setCategory(i, e.target.value)} className="h-8 w-auto max-w-full text-sm" aria-label="Escolher categoria">
                       <option value="">{i.suggestion ? 'Outra categoria…' : 'Escolher categoria…'}</option>
                       {data.categories.filter((c) => !c.parent_id && (i.tx.type === 'receita' ? c.kind === 'receita' : c.kind !== 'receita')).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((r) => [
                         <option key={r.id} value={r.id}>{r.name}</option>,

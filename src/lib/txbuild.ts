@@ -76,7 +76,8 @@ export function buildTransactions(input: TxInput, data: Pick<DataSet, 'cards'>):
   }
   return [{
     ...base, id: uid(), description: input.description, amount: round2(input.amount), date: input.date,
-    status: card ? 'pago' : input.status, invoice_month: card ? input.invoice_month || invoiceMonthFor(card, input.date) : null,
+    // compra no cartão já aconteceu; só o gasto programado (previsto) espera você confirmar
+    status: card && input.status !== 'previsto' ? 'pago' : input.status, invoice_month: card ? input.invoice_month || invoiceMonthFor(card, input.date) : null,
   }]
 }
 
@@ -112,4 +113,11 @@ export function ensureRecurrences(data: DataSet, t = todayFn()) {
     }
   }
   return { inserts, confirm }
+}
+
+/** O que muda ao marcar como pago: se pagou ANTES do vencimento, vale a data de hoje (e a fatura certa, no cartão). */
+export function paidPatch(x: Tx, cards: DataSet['cards'], t = todayFn()): Partial<Tx> {
+  if (x.date <= t) return { status: 'pago' }
+  const card = x.card_id ? cards.find((c) => c.id === x.card_id) : null
+  return { status: 'pago', date: t, ...(card ? { invoice_month: invoiceMonthFor(card, t) } : {}) }
 }
